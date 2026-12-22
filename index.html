@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Pelican Riding a Bicycle</title>
+<meta name="claude:search" content="An animated 3D woodblock print of a pelican riding a 27-speed bicycle from a seaside pier to the cosmic event horizon, where each gear goes ten times as far as the last. Watch it ride, shift gears, ring the bell, look around by dragging, and collect twelve stamps on a randonneur's brevet card. Looks like a Japanese travel print series; part toy, part powers-of-ten scale explainer.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kaisei+Tokumin:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
+<link rel="stylesheet" href="css/page.css">
+</head>
+<body>
+<main id="ride">
+  <canvas id="sheet" aria-hidden="true"></canvas>
+  <header>
+    <h1>A Pelican Riding a Bicycle</h1>
+    <div class="tools">
+      <button id="sound" aria-pressed="false">Sound</button>
+      <button id="pause">Pause</button>
+      <button id="save" hidden>Save This Print</button>
+    </div>
+  </header>
+  <div id="print" role="img" aria-label="A woodblock print of an American white pelican riding a red randonneuring bicycle"><p id="wait">Inking the blocks</p></div>
+  <section id="margin" aria-label="Ride controls">
+    <div class="tale">
+      <h2 id="place" aria-live="polite">The Pier</h2>
+      <p id="line">Each gear goes ten times as far as the one before it. There are twenty-seven.</p>
+    </div>
+    <div class="dash">
+      <p id="odo"><b id="num">1</b> <span id="unit">meter</span></p>
+      <p id="pace"></p>
+      <div class="levers">
+        <button id="down" aria-label="Shift down one gear">Shift Down</button>
+        <button id="up" class="go" aria-label="Shift up one gear">Shift Up</button>
+        <button id="home" class="go" hidden>Ride Home</button>
+        <button id="bell">Bell</button>
+      </div>
+    </div>
+    <div class="scroll" id="ruler" tabindex="-1"><ol id="route" aria-label="The route on a scale where each division is ten times the last"></ol></div>
+  </section>
+</main>
+<section id="card" aria-labelledby="cardh">
+  <div class="inner">
+    <h2 id="cardh">The Brevet Card</h2>
+    <p class="lead">A brevet is a long ride with a card to prove it: the rider has it stamped at every control along the way. This one has twelve controls, twenty-seven gears and no time limit.</p>
+    <ol id="boxes"></ol>
+    <div class="notes" id="notes"></div>
+  </div>
+</section>
+<noscript><p style="padding:24px">The ride needs JavaScript and WebGL. The brevet card has nothing to stamp without them.</p></noscript>
+<script defer src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O" crossorigin="anonymous"></script>
+<script defer src="js/kit.js"></script>
+<script defer src="js/press.js"></script>
+<script defer src="js/bike.js"></script>
+<script defer src="js/pelican.js"></script>
+<script defer src="js/worlds/pier.js"></script>
+<script defer src="js/worlds/coast.js"></script>
+<script defer src="js/worlds/rain.js"></script>
+<script defer src="js/worlds/antipode.js"></script>
+<script defer src="js/worlds/moon.js"></script>
+<script defer src="js/worlds/saturn.js"></script>
+<script defer src="js/worlds/voyager.js"></script>
+<script defer src="js/worlds/dark.js"></script>
+<script defer src="js/worlds/pillars.js"></script>
+<script defer src="js/worlds/galaxy.js"></script>
+<script defer src="js/worlds/web.js"></script>
+<script defer src="js/worlds/horizon.js"></script>
+<script defer src="js/voices.js"></script>
+<script defer src="js/audio.js"></script>
+<script defer src="js/app.js"></script>
+<script defer src="js/stations.js"></script>
+<script defer src="js/page.js"></script>
+</body>
+</html>

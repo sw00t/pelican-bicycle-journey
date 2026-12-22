@@ -1,0 +1,93 @@
+/* The sheet of paper the prints are pulled on. Light: mulberry paper. Dark: the same sheet dyed indigo. */
+:root{color-scheme:light;--paper:#efece4;--ink:#1c2436;--soft:#525a6b;--hair:#1c243640;--red:#bf3323;--onred:#fffaf0;--field:#22406a;--card:#f4f1e8;--cardink:#1c2436;--dist:#bf3323}
+@supports (color:light-dark(#000,#fff)){:root{color-scheme:light dark;
+  --paper:light-dark(#efece4,#1a2646);--ink:light-dark(#1c2436,#e4e6e4);--soft:light-dark(#525a6b,#aab3c6);--hair:light-dark(#1c243640,#e4e6e440);
+  --red:light-dark(#bf3323,#e8604a);--onred:light-dark(#fffaf0,#141d38);--field:light-dark(#22406a,#111a33);--card:light-dark(#f4f1e8,#1f2d52);--cardink:light-dark(#1c2436,#e4e6e4);--dist:light-dark(#bf3323,#f07a62)}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,#odo{font-family:"Kaisei Tokumin",Georgia,serif;font-weight:800;margin:0;line-height:1.05}
+p{margin:0}
+
+/* first screen: header, print, margin notes */
+#ride{position:relative;height:100svh;min-height:600px;display:grid;grid-template-rows:auto minmax(200px,1fr) auto;gap:12px;padding:14px max(20px,2.4vw) 10px}
+#sheet{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .7s}
+#sheet.on{opacity:1}
+#ride>:not(#sheet){position:relative}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
+h1{font-size:clamp(23px,2.5vw,34px);text-wrap:balance}
+.tools,.levers{display:flex;gap:8px;flex-wrap:wrap}.tools,.tools button{flex:none}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}#boxes li:not(.got) .vh{display:none}
+#print{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;display:grid;place-items:center;background:linear-gradient(#2f6f86,#a9c9c4 38%,#f4d9bd 60%,#f3b79b 72%,#3f8b92 73%)}
+#print.inked{background:none}#print.bird{cursor:pointer}#print:active{cursor:grabbing}
+#wait{font:700 18px "Kaisei Tokumin",serif;color:#1c2436;background:#f4d9bd;padding:6px 14px}.inked #wait{display:none}
+
+/* controls: cut paper labels with a carved edge */
+button{font:700 15px/1 "Zen Kaku Gothic New",system-ui,sans-serif;color:var(--ink);background:var(--paper);border:1.5px solid var(--ink);border-radius:3px 5px 4px 6px/5px 3px 6px 4px;min-height:44px;padding:0 15px;cursor:pointer;white-space:nowrap;touch-action:manipulation;transition:transform .08s,background .15s}
+button:hover{background:color-mix(in srgb,var(--ink) 11%,var(--paper))}
+button:active{transform:translateY(1.5px)}
+button[aria-pressed=true],button.on{background:var(--ink);color:var(--paper)}
+.go{background:var(--red);border-color:var(--red);color:var(--onred)}.go:hover{background:color-mix(in srgb,var(--red) 86%,var(--ink))}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+
+#margin{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 40px;align-items:start}
+.tale{min-height:102px}
+#place{font-size:clamp(26px,2.7vw,38px)}
+#line{margin-top:8px;max-width:60ch;font-size:17px;transition:opacity .25s}#line.off{opacity:0}
+.dash{display:grid;justify-items:end;gap:5px;text-align:right}
+#odo{font-size:clamp(26px,2.7vw,38px);font-variant-numeric:tabular-nums lining-nums;white-space:nowrap}
+#unit{font-size:.62em;font-weight:700}
+#pace{color:var(--soft);font-size:15px;white-space:nowrap}#pace i{display:inline-block;width:.53em;text-align:center;font-style:normal}
+
+/* the route: a ruler with one division per gear, a stamp at every control */
+#ruler{grid-column:1/-1;overflow-x:auto;scrollbar-width:none;padding-block:5px;margin-block:-5px;margin-inline:calc(-1*max(20px,2.4vw));padding-inline:max(20px,2.4vw)}#ruler::-webkit-scrollbar{display:none}
+#route{list-style:none;margin:0;padding:0;position:relative;height:72px;min-width:1080px}
+#route::before{content:"";position:absolute;left:24px;right:24px;bottom:9px;height:9px;background:repeating-linear-gradient(90deg,var(--ink) 0 1.5px,transparent 1.5px calc(100%/26.1981));border-bottom:1.5px solid var(--ink)}
+#route .done{position:absolute;left:24px;bottom:7px;height:4px;background:var(--red);width:0}
+#route .bird{position:absolute;bottom:3px;width:12px;height:12px;margin-left:18px;background:var(--red);border-radius:50% 45% 50% 48%}
+#route li.stop{position:absolute;bottom:22px;margin-left:0;width:48px;height:48px}
+#route button{width:48px;height:48px;min-height:0;padding:0;border:0;background:none;display:block;color:var(--soft)}
+#route svg{width:48px;height:48px;display:block}
+#route button:hover svg{transform:scale(1.08)}
+.stamp .ring{fill:none;stroke:currentColor;stroke-width:1.3;stroke-dasharray:3 2.6;opacity:.75}.stamp .pic{opacity:.72}
+.got .stamp{color:var(--red);transform:rotate(var(--tilt,-6deg))}.got .stamp .ring{stroke-dasharray:none;stroke-width:2.4;opacity:1}.got .stamp .pic{opacity:1}
+.now .stamp{color:var(--ink)}.now .stamp .pic{opacity:1}.got.now .stamp{color:var(--red)}
+.press .stamp{animation:press .42s cubic-bezier(.2,1.4,.4,1)}
+@keyframes press{0%{transform:scale(2.1) rotate(10deg);opacity:0}55%{transform:scale(.92) rotate(var(--tilt));opacity:1}100%{transform:rotate(var(--tilt))}}
+
+/* the card: a full field of Prussian blue carrying the paper card */
+#card{background:var(--field);color:#f1eee4;padding:clamp(36px,5vw,72px) max(5vw,16px)}
+.inner{max-width:1240px;margin:auto}
+#cardh{font-size:clamp(32px,4.4vw,52px)}
+.lead{margin:12px 0 28px;font-size:18px;max-width:62ch}
+#boxes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);color:var(--cardink);border:2px solid var(--cardink);border-radius:4px}
+#boxes li{padding:18px 18px 20px;border:solid var(--hair);border-width:0 1px 1px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-content:start}
+#card :focus-visible{outline-color:currentColor}
+#boxes h3{font-size:22px;min-height:2.1em;align-content:end}#boxes .dist{font-weight:700;grid-column:1;color:var(--dist);white-space:nowrap;font-variant-numeric:tabular-nums}
+#boxes .stamp{grid-column:2;grid-row:1/3;width:68px;height:68px;color:var(--soft)}#boxes .got .stamp{color:var(--red)}
+#boxes p.fact{grid-column:1/-1;margin-top:8px;font-size:16px}
+.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 56px;margin-top:40px}.notes .from{grid-column:1/-1}.notes .from ul{columns:3;column-gap:48px}.notes h3{font-size:22px;margin-bottom:8px}.notes p+p{margin-top:10px}
+.notes a{color:inherit;text-underline-offset:3px}.notes ul{margin:0;padding-left:1.1em}.notes li{margin-bottom:6px}
+
+@media(min-width:1001px) and (max-width:1200px){#boxes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1000px){#boxes{grid-template-columns:repeat(2,minmax(0,1fr))}.notes{grid-template-columns:minmax(0,1fr)}.notes .from ul{columns:2}}
+@media(max-width:760px){
+  #ride{gap:10px;padding:10px 14px 6px}#ruler{margin-inline:-14px;padding-inline:14px}
+  #margin{grid-template-columns:minmax(0,1fr);gap:8px}.tale{min-height:112px}#line{font-size:16px}
+  .dash{justify-items:stretch;text-align:left;gap:2px}.levers{margin-top:4px}.levers button{flex:1;padding:0 8px}
+  header{flex-wrap:nowrap}h1{font-size:20px;line-height:1.1}.tools{flex-wrap:nowrap}.tools button{padding:0 10px;font-size:14px}#save{display:none}
+}
+@media(max-width:520px){#boxes{grid-template-columns:minmax(0,1fr)}.notes .from ul{columns:1}#pace{font-size:14px}}
+@media(min-width:861px) and (max-width:1000px){#margin{grid-template-columns:minmax(0,1fr) 354px;column-gap:24px}.tale{min-height:114px}#line{font-size:16px}}
+@media(max-width:860px){#margin{grid-template-columns:minmax(0,1fr);gap:8px}.tale{min-height:88px}.dash{justify-items:stretch;text-align:left;gap:2px}.levers{margin-top:4px}.levers button{flex:1;padding:0 8px}}
+@media(max-width:520px){.tale{min-height:112px}}
+@media(max-height:680px) and (min-width:761px){.tale{min-height:84px}#line{font-size:16px}}
+@media(max-height:500px) and (min-width:600px){
+  #ride{min-height:0;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 308px;gap:6px 16px;padding:8px 14px}
+  #print{grid-area:1/1/3/2}header{grid-area:1/2;flex-wrap:nowrap}
+  #margin{grid-area:2/2;grid-template:minmax(0,1fr) auto auto/minmax(0,1fr);gap:6px}
+  h1{font-size:17px}#place,#odo{font-size:22px}.tale{min-height:0}#line{font-size:14px;line-height:1.45;margin-top:4px}#pace{font-size:13px}
+  .tools button{padding:0 10px;font-size:14px}#ruler{margin-inline:0;padding-inline:0}#save{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

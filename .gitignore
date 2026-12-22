@@ -1,0 +1,5 @@
+# the 3D library for the tools in dev/, fetched from npm (see README.md)
+dev/three/
+*.tgz
+node_modules/
+.env*
