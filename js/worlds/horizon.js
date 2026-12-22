@@ -66,11 +66,11 @@ PB.world('horizon', {
 
     /* the pier hangs from its own end: x = 0 is the last plank, everything runs back from there. All of it is bare paper,
        warm by the lantern and dusky away from it (the same GLSL tints every part) */
-    const pier = new T.Group(), LEN = 130, BAY = 3, PITCH = BAY / 13, uEnd = { value: 0 }; scene.add(pier);
+    const pier = new T.Group(), LEN = 130, BAY = 3, PITCH = BAY / 7, uEnd = { value: 0 }, uFast = { value: 0 }; scene.add(pier);      // broad boards: narrow ones would strobe at speed
     const paper = (o, surf = '') => ink(Object.assign({ color: '#ece0c6', line: .8, fog: .6, decl: 'uniform float uEnd;', uniforms: { uEnd } }, o, { surf: surf + `
       float dl=length(vec3(vW.x-uEnd-(${lamp.x}),(vW.y-1.)*.6,vW.z-(${lamp.z}))); S.col=mix(S.col*vec3(1.05,.97,.80),S.col*vec3(.82,.75,.80),smoothstep(1.5,12.,dl+n2(vW.xz*3.)*1.2)); S.shade=S.col*vec3(.50,.42,.52); S.hasShade=1.; S.line*=smoothstep(60.,14.,vD);` }));
-    const r0 = k.rng(8), boards = []; for (let i = 0; i < Math.floor(LEN / PITCH); i++) { const x = -.12 - i * PITCH, worn = Math.exp(x / 3); if (i === 2 || i === 5) continue; boards.push(new T.Matrix4().compose(V(x, -.03, (r0() - .5) * .3 * worn), new T.Quaternion().setFromEuler(new T.Euler(0, (r0() - .5) * .09 * worn, 0)), V(1, 1, 3.1 + (r0() - .5) * (.12 + .7 * worn)))); }
-    pier.add(scatter(new T.BoxGeometry(.205, .06, 1), paper({ line: .7 }, `S.line*=smoothstep(.060,.022,fwidth(vW.x))*(.45+.55*smoothstep(22.,8.,vD)); S.col*=.92+.14*h11(vInst); S.col=mix(S.col,S.col*vec3(.88,.83,.86),smoothstep(.6,.9,n2(vec2(vW.z*1.5+vInst*7.,vP.x*30.)))*.6); nl=N.y>.5?1.:-1.;`), boards.length, i => boards[i]));
+    const r0 = k.rng(8), boards = []; for (let i = 0; i < Math.floor(LEN / PITCH); i++) { const x = -.21 - i * PITCH, worn = Math.exp(x / 3); if (i === 1 || i === 3) continue; boards.push(new T.Matrix4().compose(V(x, -.03, (r0() - .5) * .3 * worn), new T.Quaternion().setFromEuler(new T.Euler(0, (r0() - .5) * .09 * worn, 0)), V(1, 1, 3.1 + (r0() - .5) * (.12 + .7 * worn)))); }
+    pier.add(scatter(new T.BoxGeometry(.385, .06, 1), paper({ line: .7, uniforms: { uEnd, uFast }, decl: 'uniform float uEnd,uFast;', vdecl: 'uniform float uFast;', vert: 'p.x*=1.+.085*uFast;' }, `S.line*=(1.-.55*uFast)*smoothstep(.060,.022,fwidth(vW.x))      /* at speed the gaps close to a thin line; they open as she brakes */*(.45+.55*smoothstep(22.,8.,vD)); S.col*=.92+.14*h11(vInst); S.col=mix(S.col,S.col*vec3(.88,.83,.86),smoothstep(.6,.9,n2(vec2(vW.z*1.5+vInst*7.,vP.x*30.)))*.6); nl=N.y>.5?1.:-1.;`), boards.length, i => boards[i]));
     for (const z of [-1.32, 1.32]) pier.add(mesh(new T.BoxGeometry(LEN - .3, .15, .12), paper({ line: .6 }), -LEN / 2 - .2, -.135, z));
     /* posts along the far side, thinner and fewer towards the end; the rope gives up before they do. On the near side only the heads of the last few piles show, so that nothing comes between us and the rider */
     const post = merge([[new T.CylinderGeometry(.065, .075, 1, 10), { m: M4(0, .44, 0) }], [new T.CylinderGeometry(.09, .09, 1.6, 10), { m: M4(0, -.86, 0), id: 1 }], [new T.SphereGeometry(.072, 10, 6), { m: M4(0, .94, 0, 0, 0, 0, [1, .5, 1]), id: 2 }]]), posts = [];
@@ -91,7 +91,7 @@ PB.world('horizon', {
        crossing, or the reader jumps) it moves by whole bays, which nobody can see, and creeps the last bit */
     let end = null, s0 = 0, p0 = 0;
     return { update(f, p) {
-      const want = f.s + 3.1 + toGo(p, f.cad), ds = f.s - s0; if (end === null || ds < 0 || ds > 1 || Math.abs(p - p0) > .06) end = want; s0 = f.s; p0 = p;
+      const want = f.s + 3.1 + toGo(p, f.cad), ds = f.s - s0; if (f.dt > 0) uFast.value += (ss(2, 7, ds / f.dt) - uFast.value) * Math.min(1, f.dt * 4); if (end === null || ds < 0 || ds > 1 || Math.abs(p - p0) > .06) end = want; s0 = f.s; p0 = p;
       end += Math.round((want - end) / BAY) * BAY; end += (want - end) * Math.min(1, f.dt * (.12 + 2 * ss(.55, .95, p)));
       pier.position.x = uEnd.value = end - f.s; swing.rotation.z = Math.sin(f.t * .9) * .035; first.rotation.y = lerp(23, 0, ss(.8, 1.7, f.asp)) * RAD;
     } };

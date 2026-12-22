@@ -20,7 +20,7 @@ const limbs = (cols, seed) => { const r = rng(seed), out = []; for (const [x0, t
 const bake = function* (cols, x0, x1, top, seed, step = .32) {
   const W = Math.round((x1 - x0) / step), H = Math.round(top / step), sd = new Float32Array(W * H), hi = new Float32Array(W * H), face = new Float32Array(W * H), px = new Uint16Array(W * H * 4), half = T.DataUtils.toHalfFloat, L = V(.66, .52, .54).normalize();
   const bones = limbs(cols, seed).flatMap(({ z, chain: l }) => l.slice(1).map((b, i) => [l[i], b]).map(([a, b]) => { const R = Math.max(a[2], b[2]); return [...a, ...b, z, Math.min(a[0], b[0]) - R, Math.max(a[0], b[0]) + R, Math.min(a[1], b[1]) - R, Math.max(a[1], b[1]) + R]; }));
-  for (let j = 0, q = 0; j < H; j++) { if (j % 4 === 0) yield; for (let i = 0; i < W; i++, q++) {
+  for (let j = 0, q = 0; j < H; j++) { if (j % 2 === 0) yield; for (let i = 0; i < W; i++, q++) {
     let x = x0 + (i + .5) * step, y = (j + .5) * step; const wx = n2(x * .12 + seed, y * .10 + 50) - .5, wy = n2(x * .12 + 90, y * .12 + seed) - .5, c = n2(x * .42 + seed, y * .36 + 9) - .5, e = n2(x * 1.2 + 7, y * 1.0 + seed) - .5; x += wx * 4.6; y += wy * 4;
     let d = 9, h = 0; for (let n = 0; n < bones.length; n++) { const B = bones[n]; if (Math.max(B[7] - x, x - B[8], B[9] - y, y - B[10]) > d + .9) continue; const ax = B[0], ay = B[1], ar = B[2], bx = B[3], by = B[4], br = B[5], z = B[6], ux = bx - ax, uy = by - ay, t = clamp(((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy || 1)), R = lerp(ar, br, t), ex = x - ax - ux * t, ey = y - ay - uy * t, k = Math.sqrt(ex * ex + ey * ey) - R, m = clamp(.5 + (d - k) / 1.8); d = lerp(d, k, m) - .9 * m * (1 - m);
       if (k < 0) h = Math.max(h, z * .9 + Math.sqrt(-k * (2 * R + k)) * 1.05 + 1); }
@@ -40,7 +40,7 @@ const bake = function* (cols, x0, x1, top, seed, step = .32) {
 };
 /* the ink on them: dark dust, a plum plane, a rust plane and a pale edge where starlight eats it. Each step is a carved
    contour; strokes run down the faces as a painter draws rock; off the lit side the dust streams away in cut wisps */
-const slim = asp => ss(1.5, .9, asp);                 // slim: 1 in a tall print, 0 in a wide one
+const slim = asp => ss(1.5, .9, asp), narrow = asp => ss(1.05, .85, asp);     // 1 in a slim or a really narrow print, 0 in a wide one
 const dust = (b, pal, o) => ink({ line: o.line, emit: 1, fog: o.fog ?? 1, grain: .8, side: T.DoubleSide, uniforms: { uTex: { value: b.t }, uPal: { value: pal.map(c => C(c)) }, uO: { value: new T.Vector2(b.top, o.near) } }, decl: 'uniform sampler2D uTex; uniform vec3 uPal[5]; uniform vec2 uO;', surf: `
   vec2 m=texture(uTex,vUv).xy, q=vP.xy; float d=m.x, v=m.y, near=sat(1.6-vD*uO.y), t=vP.y/uO.x;
   /* feet in the mist */
@@ -72,11 +72,9 @@ const billows = (R, seed, size, base) => {
   const n = Math.round(w / size * 9), pos = [], uv = [], ix = []; for (let i = 0; i <= n; i++) { const a = i / n * TAU, y = top(i % n / n * w), sx = Math.sin(a) * R, sz = -Math.cos(a) * R; pos.push(sx, base, sz, sx, y, sz); uv.push(a, y - base, a, 0); if (i < n) { const q = i * 2; ix.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); } }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return g;
 };
-const gasInk = (cols, R, size, o) => ink({ emit: 1, fog: .6, grain: 1, side: T.DoubleSide, uniforms: { uG: { value: cols.map(c => C(c)) } }, decl: 'uniform vec3 uG[4]; uniform mat4 projectionMatrix;' + PB.space.CALM, surf: `
-  float d=vUv.y/${size.toFixed(2)}, w=n2(vec2(sin(vUv.x),cos(vUv.x))*${(R / size * 1.3).toFixed(2)}+d*vec2(.5,.8)+uG[3].x*50.+uT*.03)-.5; float a=aastep(.16+.16*w,d), b=aastep(.46+.7*w,d), e=aastep(1.0+1.3*w,d);${o.plain ? ' b=e=0.;' : ''}
-  S.col=mix(uG[0],uG[1],a); S.col=mix(S.col,uG[2],b); S.col=mix(S.col,uG[3],e); S.id+=a*.21+b*.17+e*.13; S.line*=1.-.45*a;
-  /* behind the rider it lies in one flat tone with no lines, and breaks up into level streaks round about */
-  vec2 e2=gl_FragCoord.xy/uRes; float q=calm(e2*2.-1.,projectionMatrix,vec3(.05,.80,0.),vec2(.8,1.9)); q=smoothstep(.30,.62,q+.42*(n2(gl_FragCoord.xy/uPx*vec2(.012,.16))-.5)); S.col=mix(S.col,vec3(.89,.605,.447),q); S.line*=1.-q;`, ...o });
+const gasInk = (cols, R, size, o) => ink({ emit: 1, fog: .6, grain: 1, side: T.DoubleSide, uniforms: { uG: { value: cols.map(c => C(c)) } }, decl: 'uniform vec3 uG[4];', surf: `
+  float d=vUv.y/${size.toFixed(2)}, w=n2(vec2(sin(vUv.x),cos(vUv.x))*${(R / size * 1.3).toFixed(2)}+d*vec2(.5,.8)+uG[3].x*50.+uT*.03)-.5; float a=aastep(.16+.16*w,d), b=aastep(.46+.7*w,d), e=aastep(1.0+1.3*w,d);
+  S.col=mix(uG[0],uG[1],a); S.col=mix(S.col,uG[2],b); S.col=mix(S.col,uG[3],e); S.id+=a*.21+b*.17+e*.13; S.line*=1.-.45*a;`, ...o });
 
 /* ---- the paper road, bent far away: a ribbon through points. Underfoot it is level; in the distance it turns its face to us, as a painter would draw it */
 const ribbon = pts => {
@@ -91,8 +89,8 @@ const ribbon = pts => {
 
 PB.world('pillars', {
   light: { dir: [.55, .62, .55], tint: '#ffefcf', shade: '#9a6f93' }, fog: { color: '#e9a883', near: 70, far: 520 }, shadow: '#d9b49a', ink: '#2a1224', grain: 1,
-  /* a tall print sees only a slice of all this, so it is led past the parts in turn: the tall pillar, the road, the wall */
-  shot: (p, asp) => ({ yaw: lerp(keys(p, [[0, -16], [.5, -2], [1, 16]]), keys(p, [[0, -16], [.42, 7], [1, 35]]), slim(asp)), pitch: keys(p, [[0, 4], [1, 1.5]]), size: keys(p, [[0, 4.2], [.45, 5.0], [1, 4.6]]), at: [keys(p, [[0, -.2], [.5, -.22], [1, .1]]), -.25] }),
+  /* a slim print sees only a slice of all this, so it is led past the parts in turn. In a narrow one the great pillar stays ahead of the rider until the wall has come up behind her */
+  shot: (p, asp) => ({ yaw: lerp(lerp(keys(p, [[0, -16], [.5, -2], [1, 16]]), keys(p, [[0, -16], [.42, 7], [1, 35]]), slim(asp)), keys(p, [[0, -3], [1, 21]]), narrow(asp)), pitch: keys(p, [[0, 4], [1, 1.5]]), size: keys(p, [[0, 4.2], [.45, 5.0], [1, 4.6]]), at: [keys(p, [[0, -.2], [.5, -.22], [1, .1]]), -.25] }),
   act: p => ({ rough: .05, air: .25, g: .2, look: [20, 14, -9] }),
   /* all of the carving is done ahead of time, a few milliseconds per frame: every yield is a place to pause */
   *prep(k) {
@@ -133,8 +131,6 @@ PB.world('pillars', {
     gas(165, -17, 13, ['#f3cf98', '#e08a66', '#d1614a', '#bd4636'], .4, .05, 5);
     yield;
     gas(95, -14, 9, ['#f4d6a0', '#dc7657', '#c74a36', '#a5342f'], .55, .09, 6);
-    /* in a tall print the pillars stand right over the rider: there a bank of mist comes up in front of their feet, with its crest above her head */
-    const bank = gas(100, 0, 9, ['#f3cf98', '#e39a72', '#e39a72', '#e39a72'], .5, .06, 21, { plain: 1 });
     gas(46, -9.5, 5, ['#f5dcab', '#d4603f', '#b83c30', '#8d2a30'], .7, .16, 7);
     yield;
     gas(25, -9.5, 3, ['#efb583', '#b83c30', '#8d2a30', '#6a2131'], .7, .28, 8);
@@ -147,8 +143,11 @@ PB.world('pillars', {
     const mist = (seed, w, rows, h, a, b, n, L, par, y, z, line) => { const g = mistBand(seed, w, rows, h), r = rng(seed); scene.add(k.scatter(g, mistInk(a, b, w, { wrap: L, par, line }), n, i => M4((i + r() * .4) / n * L - L / 2, y + (r() - .5) * h * 5, z + i * .7, 0, 0, 0, [lerp(.7, 1.25, r()), 1, 1]), seed)); };
     mist(31, 130, 3, 4.0, '#fbeec8', '#f3cf96', 5, 900, .10, 20, -170, .3);
     mist(32, 62, 3, 2.1, '#fcf0cd', '#f2c98c', 5, 480, .22, 15, -84, .45);
-    /* in a really tall print the bay is narrower, or it would be empty of pillars for too long */
-    return { scene, update(f, p) { const s = slim(f.asp), n = ss(1.05, .85, f.asp); land.position.x = (1 - 2 * p) * (11 + 30 * s * (1 - s)) - 36 * s; first.position.x = 66 - 15 * n; last.position.x = -60 + 21 * n; bank.position.y = lerp(-30, 5.4 + 2 * p, s); bank.visible = s > 0; for (const [m, rate] of rows) m.rotation.y = f.s * rate % TAU; } };
+    /* one low bank keeps the rider company. It lies along the far side of the road, and gives her a flat ground while the billows pass behind it */
+    const low = []; for (const [x0, x1, y, h] of [[-3.5, 5.0, .06, .80], [-2.3, 3.9, .52, .56], [1.5, 3.1, .86, .36]]) bar(x0, x1, y, h, low);
+    const bank = mesh(merge(low), mistInk('#efb486', '#e39a72', 8, { line: .5, fog: 0 }), 0, 0, -2.2); scene.add(bank);
+    /* in a narrow print the bay is smaller, or it would be empty of pillars for too long */
+    return { scene, update(f, p) { const s = slim(f.asp), n = narrow(f.asp); land.position.x = (1 - 2 * p) * (11 + 30 * s * (1 - s)) - 36 * s; first.position.x = 66 - 12 * n; last.position.x = -60 + 32 * n; bank.position.x = lerp(1, -1, p); for (const [m, rate] of rows) m.rotation.y = f.s * rate % TAU; } };
   },
   build(k, scene, made) { scene.add(made.scene); return made; }
 });

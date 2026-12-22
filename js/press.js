@@ -127,7 +127,10 @@ PB.press = canvas => {
   const pv = R.getContext().getExtension('WEBGL_provoking_vertex'); pv?.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL);   // flat ids are the same at all three corners; this order is fast on Apple GPUs
   R.outputColorSpace = T.LinearSRGBColorSpace; R.autoClear = false; R.info.autoReset = false;
   const SAMPLES = 4, rt = new T.WebGLMultipleRenderTargets(4, 4, 2, { samples: SAMPLES, minFilter: T.LinearFilter, magFilter: T.LinearFilter, generateMipmaps: false });
-  rt.texture[0].type = T.UnsignedByteType; rt.texture[1].type = ['EXT_color_buffer_float', 'EXT_color_buffer_half_float'].some(x => R.getContext().getExtension(x)) ? T.HalfFloatType : T.UnsignedByteType; rt.texture[0].colorSpace = rt.texture[1].colorSpace = T.NoColorSpace;
+  const deep = ['EXT_color_buffer_float', 'EXT_color_buffer_half_float'].some(x => R.getContext().getExtension(x));
+  /* a deep buffer has room to spread the region ids of a print over 0..4, and to keep the rider's below zero, where no scenery can meet them */
+  PB.idScale = deep ? { print: '4.', rider: '-1.' } : { print: '1.', rider: '1.' };
+  rt.texture[0].type = T.UnsignedByteType; rt.texture[1].type = deep ? T.HalfFloatType : T.UnsignedByteType; rt.texture[0].colorSpace = rt.texture[1].colorSpace = T.NoColorSpace;
   const cam = new T.PerspectiveCamera(28, 1, .3, 9000);
   const U = { tC: { value: rt.texture[0] }, tD: { value: rt.texture[1] }, uGap: { value: new T.Vector4() }, uPage: { value: C('#efece4') }, uPageInk: { value: C('#1c2436') }, uSheet: { value: C('#f6f3ea') },
     uInk: { value: [C('#1a2233'), C('#1a2233')] }, uBoil: { value: 0 }, uGrain: { value: [1, 1] }, uLineW: { value: 2.0 } };

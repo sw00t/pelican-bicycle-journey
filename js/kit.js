@@ -50,8 +50,11 @@ float n3(vec3 p){float i=floor(p.z),f=p.z-i;f=f*f*(3.-2.*f);return mix(n2(p.xy+i
 `;
 const FR = GLSL + 'float aastep(float e,float x){float w=fwidth(x)*.7+1e-6;return smoothstep(e-w,e+w,x);}\n';
 
-let idn = 0;
-const nextId = () => ((++idn * .6180339) % 1) * .94 + .03;
+/* region ids, each far from the last. Every print counts its own, and so does the rider, so a print has the same lines whatever was built before it.
+   counted(name, fn) runs fn with the count of that print */
+const counts = {}; let count = { n: 0 };
+const counted = (name, fn) => { const last = count; count = counts[name] ??= { n: 0 }; try { return fn(); } finally { count = last; } };
+const nextId = () => ((++count.n * .6180339) % 1) * .94 + .03;
 
 /* ---- the ink material ------------------------------------------------
    color, shade      lit colour and (optional) explicit shadow colour
@@ -121,7 +124,7 @@ const ink = (o = {}) => {
         c=mix(c,uFogC[k],f);
         /* the press blends samples along an edge, and a very large negative number shows even where it is a small part of the blend.
            The surface rubs out lines behind it (z), or is of a kind that has none, or has lost it in the haze (w); all of the last two count as one ground */
-        float id=fract(S.id)*.98+.01,ln=S.line*(S.line<0.?600.:1.-f*.85),sf=S.self;
+        float id=(fract(S.id)*.98+.01)*${PB.heroMode ? PB.idScale.rider : PB.idScale.print},ln=S.line*(S.line<0.?600.:1.-f*.85),sf=S.self;
         #ifdef OPAQUE
         if(max(ln,sf)<.05&&(uA.x==0.||f>.5)){id=0.;sf=-600.;}
         #endif
@@ -152,7 +155,7 @@ const sky = (o = {}) => {
         vec3 col=ramp(h+wob); float id=.005,line=0.,grain=${(o.grain ?? .8).toFixed(2)};
         { ${o.surf || ''}
         }
-        oC=vec4(col,grain*.49); oD=vec4(id,1.,line,0.);
+        oC=vec4(col,grain*.49); oD=vec4(id*${PB.idScale.print},1.,line,0.);
       }` });
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const q = new T.Mesh(g, m); q.frustumCulled = false; q.renderOrder = -1000; return q;
@@ -231,5 +234,5 @@ PB.steer = (v, steer) => { const ax = MOUNT.headTop.clone().sub(MOUNT.headBot).n
 
 /* ---- registry -------------------------------------------------------- */
 PB.worlds = {}; PB.world = (id, def) => { def.id = id; PB.worlds[id] = def; };
-PB.kit = { T, C, V, clamp, lerp, ss, TAU, rng, n1, n2, fbm, h1, G, GLSL, ink, sky, loft, tube, merge, M4, mesh, scatter, card, ridge, floor, paperRoad, nextId };
+PB.kit = { T, C, V, clamp, lerp, ss, TAU, rng, n1, n2, fbm, h1, G, GLSL, ink, sky, loft, tube, merge, M4, mesh, scatter, card, ridge, floor, paperRoad, counted };
 })();

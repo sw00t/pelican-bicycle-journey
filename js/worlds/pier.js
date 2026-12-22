@@ -45,25 +45,25 @@ PB.shore = {
     float X=w.x/pow(D,.62)*len+i*7.31+sin(uT*.35+i*2.4)*.25, th=min(.47,(n2(vec2(X,i*3.7))-.55+bias)*wide), aw=fwidth(r)*.75+1e-4;
     return smoothstep(-aw,aw,th-c)*step(.001,th);}`
 };
-const S0 = PB.shore, yaw = p => lerp(24, 7, p), PEL = 24;                 // PEL: metres down the pier to the brown pelican's pile
+const S0 = PB.shore, yaw = p => lerp(24, 7, p), PEL = 25.5;               // PEL: metres down the pier to the brown pelican's pile
 
 PB.world('pier', {
   light: { dir: [.75, .42, .5], shadowDir: [1.25, 1, -.68], tint: '#fff3e2', shade: '#8f7fa6' }, fog: { color: '#f3b79b', near: 24, far: 520 }, shadow: '#7a5a5e', ink: '#1b2440', grain: 1,
   shot: p => ({ yaw: yaw(p), pitch: 1.6, size: lerp(3.1, 3.5, p), at: [-.14, -.115] }),
   /* a glance for the brown pelican as they pass */
-  act: (p, f) => { const x = S0.lap(PEL - (f.s || 0), 96); return { rough: .55, air: .6, look: x > -1.2 && x < 5 ? [x, 1.2, -3.2] : null }; },
+  act: (p, f) => { const x = S0.lap(PEL - (f.s || 0), 96); return { rough: .55, air: .6, look: x > -1.2 && x < 5 ? [x, 1.6, -3.2] : null }; },
   build(k, scene) {
     const { ink, sky, mesh, scatter, floor, tube, ridge, merge, M4, T, fbm } = k;
-    const sun = { value: V(.64, .1, .135) };                               // the sun in the print: x, height above the horizon, radius
+    const sun = { value: V(.64, .1, .135) }, out = { value: 0 };           // the sun in the print: x, height above the horizon, radius; how far the right hand mist is pushed out
 
     /* sky: bokashi, the red disc, and flat bands of mist with rounded ends */
-    scene.add(sky({ stops: [[-1, '#f3b79b'], [0, '#f6bfa0'], [.22, '#f6d3b4'], [.5, '#c9d6c2'], [.74, '#79adb0'], [1, '#245f7c']], uniforms: { uSun: sun },
-      decl: `uniform vec3 uSun; float cap(vec2 p,float x,float y,float l,float r){p-=vec2(x,y);p.x=max(abs(p.x)-l,0.);return length(p)-r;}`, surf: `
+    scene.add(sky({ stops: [[-1, '#f3b79b'], [0, '#f6bfa0'], [.22, '#f6d3b4'], [.5, '#c9d6c2'], [.74, '#79adb0'], [1, '#245f7c']], uniforms: { uSun: sun, uOut: out },
+      decl: `uniform vec3 uSun; uniform float uOut; float cap(vec2 p,float x,float y,float l,float r){p-=vec2(x,y);p.x=max(abs(p.x)-l,0.);return length(p)-r;}`, surf: `
       vec2 c=vec2((q.x-uSun.x)*asp,q.y-uHor-uSun.y); float r=length(c)/uSun.z; float s=1.-smoothstep(-px,px,(r-1.)*uSun.z); col=mix(col,mix(vec3(.96,.40,.27),vec3(.86,.22,.20),smoothstep(-.9,.95,c.y/uSun.z)),s); grain=mix(grain,1.,s);
       vec2 m=vec2((q.x-uSun.x)*asp+uT*.002,q.y-uHor);
       float a=min(cap(m,.16,.082,.30,.011),cap(m,-.02,.063,.16,.010)); a=min(a,cap(m,.34,.061,.13,.008));
       float b=min(cap(m,-1.30,.292,.26,.014),cap(m,-1.12,.266,.15,.012));
-      float e=min(cap(m,.56,.345,.26,.013),cap(m,.38,.320,.14,.010));
+      float e=min(cap(m,.56+uOut,.345,.26,.013),cap(m,.38+uOut,.320,.14,.010));
       col=mix(col,vec3(.985,.84,.72),1.-smoothstep(-px,px,a)); col=mix(col,vec3(.97,.82,.71),1.-smoothstep(-px,px,b)); col=mix(col,vec3(.93,.88,.78),1.-smoothstep(-px,px,e));` }));
 
     /* the sea */
@@ -84,7 +84,7 @@ PB.world('pier', {
     const far = [['#a98ba3', 900, .22, 5], ['#8b7f9f', 620, .02, 9]].map(([c, D, X, seed]) => { const h = mesh(ridge(520, 90, x => { const t = clamp(1 - Math.abs(x) / 260); return Math.pow(ss(0, 1, t), .8) * (26 + 34 * fbm(x * .012 + seed, seed, 4)) - 2; }, -8), ink({ color: c, emit: 1, fog: .35, line: 0, grain: .8, surf: `S.col=mix(vec3(.95,.74,.63),S.col,smoothstep(-2.,26.,vP.y+n2(vec2(vP.x*.02,3.))*8.));` })); h.userData = { D, X }; scene.add(h); return h; });
 
     /* fishing boats, each at its own distance */
-    const bm = ink({ line: .5, vcol: true, aid: true, side: T.DoubleSide, cut: .25, cutF: 6, fog: .8, surf: S0.sailSurf }), boatG = S0.boat(k);
+    const bm = ink({ line: .5, vcol: true, aid: true, side: T.DoubleSide, cut: .25, cutF: 6, fog: .8, surf: S0.sailSurf + 'if(vD>100.&&vP.y>1.9&&vC.x<.6){S.line=S.cut=0.;S.emit=1.;}' /* a far mast is thinner than its line: one flat colour */ }), boatG = S0.boat(k);
     const wake = merge([[0, .5, 2.6], [.5, 1.3, 1.9], [-.4, 2.5, 2.2], [.2, 4.2, 1.6], [-.2, 6.6, 1.1], [.3, 9.6, .7]].map(([x, z, w]) => [new T.CircleGeometry(1, 18), { m: M4(x, .02, z, -Math.PI / 2, 0, 0, [w, .16 + z * .05, 1]) }]));
     const wm = ink({ color: '#f7e6d0', emit: 1, line: 0, fog: .6 });
     const boats = [[58, .94, -.08, 1], [130, .10, -.05, -1], [230, .555, 0, 1]].map(([D, X, dx, dir], i) => { const g = new T.Group(), b = mesh(boatG, bm); b.scale.set(dir, 1, 1); g.add(b, mesh(wake, wm)); g.userData = { D, X, dx, b, i }; scene.add(g); return g; });
@@ -125,12 +125,12 @@ PB.world('pier', {
       [tube([V(0, .42, .06), V(0, .55, .10), V(0, .64, .02), V(0, .74, .015)], t => .062 - .012 * t, { rs: 10 }), { color: '#f1e2c4', id: 5 }], [new T.SphereGeometry(.072, 14, 10), { color: '#f1e2c4', m: M4(0, .775, .035, 0, 0, 0, [.9, .9, 1.2]), id: 5 }],
       [tube([V(0, .765, .10), V(0, .66, .24), V(0, .53, .36)], t => .036 - .024 * t, { rs: 8 }), { color: '#55606b', id: 6 }], [tube([V(0, .735, .08), V(0, .62, .20), V(0, .52, .34)], t => .05 * Math.sin(Math.PI * (.12 + .8 * t)) + .006, { rs: 8 }), { color: '#8b6a58', id: 7 }],
       ...[-.062, .062].map(x => [eye[0], { color: '#1b2440', m: M4(x, .79, .075), id: 8 }])]);
-    scene.add(mesh(pel, birdInk(96), PEL, .42, -3.2));
-    /* gulls on lower piles, always against the water, clear of the sun and the sail */
+    scene.add(mesh(pel, birdInk(96), PEL, .64, -3.2));
+    /* gulls on lower piles, wholly under the rope and against the water */
     const gull = merge([[new T.CylinderGeometry(.09, .115, 3, 10), { color: '#a8745f', m: M4(0, -1.5, 0), id: 4 }], [new T.SphereGeometry(.10, 16, 12), { color: '#f4eee2', m: M4(0, .17, 0, -.25, 0, 0, [.85, .85, 1.45]), id: 0 }], [new T.SphereGeometry(.10, 14, 10), { color: '#8f9db0', m: M4(0, .195, -.05, -.18, 0, 0, [.95, .72, 1.6]), id: 1 }], [new T.ConeGeometry(.035, .16, 6), { color: '#2b3248', m: M4(0, .19, -.24, -1.75, 0, 0), id: 2 }],
       [tube([V(-.03, .1, 0), V(-.03, 0, 0)], .007, { rs: 5 }), { color: '#d9694a', id: 3 }], [tube([V(.03, .1, 0), V(.03, 0, 0)], .007, { rs: 5 }), { color: '#d9694a', id: 3 }],
       [new T.SphereGeometry(.062, 12, 10), { color: '#f4eee2', m: M4(0, .29, .10), id: 5 }], [new T.ConeGeometry(.018, .085, 6), { color: '#e9a23c', m: M4(0, .28, .185, Math.PI / 2 + .15, 0, 0), id: 6 }], ...[-.05, .05].map(x => [new T.SphereGeometry(.011, 6, 5), { color: '#1b2440', m: M4(x, .305, .13), id: 7 }])]);
-    scene.add(scatter(gull, birdInk(96), 2, i => M4([37, 82][i], .40, -2.9)));
+    scene.add(scatter(gull, birdInk(96), 2, i => M4([37, 82][i], .10, -2.9)));
 
     /* a file of brown pelicans setting out the same morning, high over her: they fly it */
     const wing = k.card([[0, .22], [.55, .30], [1.75, .02], [.6, -.10], [0, -.16]]), fly = merge([[new T.SphereGeometry(.2, 10, 8), { m: M4(0, 0, 0, 0, 0, 0, [2.4, .8, .8]) }], [new T.ConeGeometry(.09, 1, 6), { m: M4(-.85, .10, 0, 0, 0, Math.PI / 2) }], [wing, { m: M4(0, .08, 0, -Math.PI / 2, 0, -Math.PI / 2) }], [wing, { m: M4(0, .08, 0, Math.PI / 2, 0, Math.PI / 2) }]]);
@@ -152,12 +152,13 @@ PB.world('pier', {
     scene.add(land);
 
     return { update(f, p) {
-      const tall = ss(1.5, .9, f.asp); sun.value.set(lerp(.65, .67, p) + .06 * tall, lerp(.085, .18, p) + .25 * tall, .135 - .03 * tall);
+      /* as the print narrows the sun climbs, so that there is always clear sky between it and the bill */
+      const tall = ss(1.5, .9, f.asp), high = ss(1.75, 1.3, f.asp); sun.value.set(lerp(.65, .67, p) + .06 * high, lerp(.085, .18, p) + .25 * high, .135 - .03 * high); out.value = .3 * high;
       for (const h of far) S0.put(h, f, h.userData.X - .03 * p, h.userData.D, -1.25);
       for (const g of boats) { const { D, X, dx, b, i } = g.userData; S0.put(g, f, X + dx * p + [.03, -.07, .05][i] * tall, D, -1.2 + .10 * Math.sin(f.t * .9 + i * 2)); b.rotation.z = .035 * Math.sin(f.t * .8 + i * 1.7); }
       /* the file crosses the open sky above the head and the sun; in a tall print, where the sun stands high, it stays to the left of it */
-      S0.put(skein, f, lerp(.2 + .16 * tall, lerp(.95, .43, tall), p), 105, f.cam.position.y + (lerp(.80, .86, p) - G.uHor.value) * 52);
-      S0.put(land, f, lerp(1.4, .94, ss(.2, 1, p)) + .15 * tall, lerp(130, 82, p), -1.25);
+      S0.put(skein, f, lerp(.2 + .16 * tall, lerp(.95, .43, high), p), 105, f.cam.position.y + (lerp(.80, .86, p) - G.uHor.value) * 52);
+      S0.put(land, f, lerp(1.4, .94, ss(.2, 1, p)) + .5 * tall, lerp(130, 82, p), -1.25);
     } };
   }
 });

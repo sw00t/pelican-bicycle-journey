@@ -41,8 +41,9 @@ const frame = now => {
   const dt = Math.min(.05, raw); ride.step(dt); ride.draw(); if (++tick % 4 === 0) notes(); if (tick > 45) ride.ahead(4);
   const s = ride.st; hear(); if (s.u > 13.5 && was <= 13.5 && s.goal == null) bell(); if (s.u > 15.2 && was <= 15.2 && s.goal == null) play('yawn'); was = s.u;
   for (const q of ST) if (!got.has(q.id) && (s.b || s.a) === q.id && s.u >= q.at && (!s.b || s.x > .5)) stamp(q.id);
-  /* a step down that does not help (a display held at 30 frames a second) is taken back, once and for all */
-  if (raw < .2 && !held) { sum += raw; if (++seen === 45) { const avg = sum / seen; sum = seen = 0;
+  /* a step down that does not help (a display held at 30 frames a second) is taken back, once and for all.
+     frames that also had sounds to make say nothing about the picture and are not counted */
+  if (raw < .2 && !held && !PB.audio?.busy()) { sum += raw; if (++seen === 45) { const avg = sum / seen; sum = seen = 0;
     if (before && avg > before * .92) { quality = sharp; held = true; fit(); }
     else if (avg > .024 && quality > .7) { before = avg; sharp = quality; quality = Math.max(.7, quality * .8); fit(); }
     else before = 0; } }
@@ -90,7 +91,7 @@ const start = kept => {
   ride.st.entered[ride.st.a] = ride.arrive(ride.st.a, ride.st.u); was = ride.st.u; ride.step(1 / 60); fit(); canvas.classList.add('on'); box.classList.add('inked'); if (calm) still(ride.st.a); else notes(); input(); setPaused(paused);
   new ResizeObserver(fit).observe(main); new ResizeObserver(fit).observe(box); new IntersectionObserver(e => { visible = e.at(-1).isIntersecting; }).observe(main);
   new MutationObserver(() => { ink(); if (paused) ride.draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { ink(); if (paused) ride.draw(); });
-  document.fonts?.ready.then(fit); ride.on('end', () => { endAt = ride.st.t; if (PB.audio?.isOn()) PB.audio.end(); }); last = performance.now(); requestAnimationFrame(frame);
+  document.fonts?.ready.then(fit); ride.on('end', () => { endAt = ride.st.t; }); last = performance.now(); requestAnimationFrame(frame);
   window.claude?.hot?.snapshot?.(() => ({ u: ride.st.u, got: [...got] }));
   window.claude?.use?.('downloads').then(dl => { if (dl) { $('save').hidden = false; $('save').onclick = () => save(dl); } }).catch(() => { });
   canvas.addEventListener('webglcontextrestored', () => { if (paused) ride.draw(); });

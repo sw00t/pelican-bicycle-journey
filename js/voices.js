@@ -11,14 +11,15 @@
    LUFS: loudness at gain 1.
 
    name                      R      note, zones        seconds   MB      ms    LUFS
-   choir(R, hz, vowels)      24000  choir.zones, 10    5.5 loop  1.05*   40    -17   * per vowel; the top three 2.7 s, .5
+   choir(R, hz, vowels)      24000  choir.zones, 11    5.5 loop  1.05*   40    -17   * per vowel; the top four 2.7 s, .5
    solo(R, 'voice', notes)   24000  120 to 450 Hz      any       .1/s    3/s   -10
    solo(R, 'whistle', notes) 24000  900 to 2200 Hz     any       .1/s    2/s   -7    someone whistling to themselves
    solo(R, 'low', notes)     24000  440 to 830 Hz      any       .1/s    1/s   -8    a low whistle, a wooden flute
    solo(R, 'far', notes)     24000  590 to 1700 Hz     any       .1/s    1/s   -12   a spacecraft, very far away
-   pipe(R, hz)               12000  pipe.zones, 5      10.9 loop 1.05    8     -22   from 55 Hz up 5.5 s, .5
-   moon(R)                   24000  82.4, hum 41.2     15        2.9     50    -19
-   village(R)                24000  370, hum 185       6.5       .6      4     -23
+   solo(R, 'plasma', notes)  24000  600 to 900 Hz      any       .1/s    1/s   -14   a whistle that is mostly breath, sliding between long notes
+   pipe(R, hz)               12000  pipe.zones, 5      10.9 loop .52     8     -22   from 55 Hz up 5.5 s and stereo, below that mono
+   moon(R)                   12000  82.4, hum 41.2     15        1.4     25    -19
+   village(R)                12000  370, hum 185       6.5       .3      2     -23
    bike(R, times)            48000  2349               2.8       .5      4     -15   two strokes, or [0] for one
    glass(R)                  24000  880                6         1.2     5     -17
    star(R)                   24000  1760               3.4       .3      1     -13
@@ -26,12 +27,14 @@
    drop(R, 'leaf')           48000  880                .4        .08     1     -25
    drop(R, 'hat')            48000  330                .45       .09     1     -27
    drop(R, 'pond')           48000  880                .9        .17     2     -26
-   drop(R, 'jar')            24000  880                3.4       .33     1     -23
+   drop(R, 'jar')            12000  880                3.4       .16     1     -23
    horn(R)                   12000  110                4.2       .2      4     -16
    breath(R, out)            24000  none               1.5, 2    .15     4     -17   in, or out when true
    hall(R, 'valley')         ctx    dies in 2.7 s      2.6       1       9     one ear's energy is 1: wet = dry at gain 1
    hall(R, 'nave')           ctx    dies in 6.2 s      2.5       1       8     fed back
    hall(R, 'dark')           ctx    dies in 13 s       3.6       1.4     9     fed back
+   hall(R, 'little nave')    ctx    dies in 6.2 s      1.25      .5      4     fed back sooner: for phones, a third of the work
+   hall(R, 'little dark')    ctx    dies in 13 s       1.45      .55     4     the same
 
    How to play them
    choir   Stretch a zone by 2.5 semitones at most. Value: { hz, oo, oh, ah }, all from the same singers in the same
@@ -50,7 +53,7 @@
            are short and fed back into themselves: sum > lowpass (dull hz, Q -6) > gain (again) >
            each ear through a delay of every seconds, ears swapped > sum. That costs 3 to 4.5 % of a desktop core
            each; the dark as one 12 second impulse would cost 25 %. Run one at a time, two only while crossing over.
-           Phones: the valley alone.
+           Phones: the little ones.
    ==================================================================== */
 (() => {
 const PB = window.PB = window.PB || {}, { rng, clamp, lerp, ss, TAU } = PB.kit;
@@ -171,7 +174,7 @@ function* choir(R, hz, vowels = ['oo', 'ah']) {
   for (const v of vowels) out[v] = yield* colour(groups, R, sizes.map(size => { const t = throat(hz, v, size).map(([F, B, a]) => [F, B * .37, a]); return f => ss(hz * .4, hz * .9, f) * through(even(f, hz), t); }));
   return out;
 }
-choir.zones = [80.3, 107, 143, 191, 255, 340, 454, 607, 760, 960];
+choir.zones = [80.3, 107, 143, 191, 255, 340, 454, 607, 760, 960, 1310];
 
 /* ====================================================================
    3. One alone. A line is a list of notes, [at, hz, seconds, loudness, vowel 0 oo .. 1 ah]; a note that
@@ -181,6 +184,7 @@ const SOLO = {
   voice: { harmonic: [h => h ** -1.6, h => h ** -.3], depth: 56, rate: 5.4, late: .45, grow: .9, slide: [.08, .03], scoop: 130, attack: .16, release: .45, jitter: 8, air: .35, even: .5 },
   whistle: { harmonic: [h => [0, 1, .01][h] || 0, h => [0, 1, .03][h] || 0], depth: 34, rate: 5.6, late: .25, grow: .5, slide: [.09, .01], scoop: 150, attack: .045, release: .09, jitter: 5, air: .15, hiss: .04, edge: 90 },
   low: { harmonic: [h => [0, 1, .05, .11][h] || 0, h => [0, 1, .09, .22, .06][h] || 0], depth: 25, rate: 5.1, late: .55, grow: .6, slide: [.07, .005], scoop: 12, attack: .045, release: .12, jitter: 4, air: .03, hiss: .10, edge: 126 },
+  plasma: { harmonic: [h => [0, .03][h] || 0, h => [0, .045][h] || 0], depth: 0, rate: 1, late: 0, grow: 1, slide: [.55, .04], scoop: 90, rise: .4, attack: .6, release: .8, jitter: 24, air: 2.4, hiss: .03, edge: 30 },
   far: { harmonic: [h => [0, .35][h] || 0, h => [0, .35, .02][h] || 0], depth: 9, rate: 7.3, late: .1, grow: .3, slide: [.16, .02], scoop: 420, rise: .16, attack: .10, release: .5, jitter: 14, air: 1.6, hiss: .02, edge: 8 }
 };
 function* solo(R, kind, notes) {
@@ -231,7 +235,7 @@ function* solo(R, kind, notes) {
 function* pipe(R, hz) {
   const ranks = [h => [0, 1, .12, .30, .04, .10, .02, .04][h] || 0, h => .8 * h ** -1.4, h => .34 * h ** -.8 * (1 + 1.6 * Math.exp(-((Math.log2(h * hz / 420) / .9) ** 2)))];
   const c = yield* crowd(hz < 50 ? 1 << 17 : 1 << 16, R, hz, { seed: 300, people: 6, top: 1500, ranks, apart: 5, vibrato: [.5, 1.6], depth: .5, drift: 2, wide: .5 });
-  yield* level([c.L, c.R], .1); return c;
+  yield* level([c.L, c.R], .1); return hz < 50 ? { data: c.L, hz: c.hz } : c;
 }
 pipe.zones = [30.9, 41.2, 55, 82.4, 123.5];
 
@@ -320,7 +324,10 @@ function* breath(R, out) {
 const HALLS = {
   valley: { secs: 2.6, t60: 2.7, bright: [9000, 1700, .6], deep: .5, swell: .035, walls: 8 },
   nave: { secs: 2.5, t60: 6.2, bright: [8000, 1000, 1.3], deep: .9, seam: .13, dull: 2600 },
-  dark: { secs: 3.6, t60: 13, bright: [5200, 900, 1.1], deep: .9, seam: .45, dull: 2200 }
+  dark: { secs: 3.6, t60: 13, bright: [5200, 900, 1.1], deep: .9, seam: .45, dull: 2200 },
+  /* the same two for phones: a third of the work, and the echo of the echo does the rest */
+  'little nave': { secs: 1.25, t60: 6.2, bright: [8000, 1500, .9], deep: .9, seam: .13, dull: 2600 },
+  'little dark': { secs: 1.45, t60: 13, bright: [5200, 1300, .8], deep: .9, seam: .35, dull: 2200 }
 };
 function* hall(R, kind) {
   const { secs, t60, bright: [from, to, sink], deep, swell, walls = 0, seam, dull } = HALLS[kind], n = Math.floor(secs * R), o = [new Float32Array(n), new Float32Array(n)], r = rng(700 + kind.length), st = new Float64Array(5), fall = 10 ** (-3 / (t60 * R)), low = TAU * 170 / R, cut = TAU * 45 / R; let g = 1, k = 0, up = 0;

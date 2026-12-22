@@ -57,15 +57,17 @@ const loom = k => {
 
 /* strokes in lanes. y counts lanes, u metres along; lw is a lane's width, len a stroke's length, d how full it is. Returns the ink cover, and leaves a number for the stroke in hs */
 const STROKES = `uniform mat4 projectionMatrix; float hs;
+  const vec3 PAPER=vec3(.985,.955,.90);
   float strokes(float y,float u,float lw,float len,float d,float seed,float px){
     float j=floor(y), fy=y-j-.5, x=u/len+h11(j+seed)*17., i=floor(x), fx=x-i-.5, h=h21(vec2(i+seed*3.1,j)), a=mix(.10,.62,smoothstep(.3,.85,fract(h*7.3)+d*.5)), b=.5*clamp((d-h*.72)*1.7,0.,1.16); hs=fract(h*31.7);
-    if(b<.10) return 0.; float q=.5*px/lw; b=max(b,min(.5,q*1.1)); return smoothstep(-q,q,b*(1.-pow(abs(fx/a),3.))-abs(fy)); }
+    if(b<.10) return 0.; float q=.5*px/lw; b=max(b,min(.5,q*2.));      /* never thinner than two pixels: a finer line would only flicker */
+     return smoothstep(-q,q,b*(1.-pow(abs(fx/a),3.))-abs(fy)); }
   /* the finest lane this distance can hold, in steps of two so that nothing crawls */
-  float finest(float px){return .03*exp2(max(0.,ceil(log2(px*3./.03))));}
+  float finest(float px){return .03*exp2(max(0.,ceil(log2(px*4./.03))));}
   /* indigo close by, paler with every room between */
   vec3 depth(float z){vec3 c=mix(vec3(.085,.105,.27),vec3(.23,.29,.50),smoothstep(12.,36.,z)); c=mix(c,vec3(.53,.58,.73),smoothstep(30.,58.,z)); return mix(c,vec3(.80,.81,.88),smoothstep(54.,92.,z));}
   /* 1 close round the rider, where the paper is left almost bare */
-  float spare(){vec4 r=projectionMatrix*viewMatrix*vec4(.22,1.04,0.,1.); vec2 a=(gl_FragCoord.xy/uRes*2.-1.-r.xy/r.w)*r.w/vec2(projectionMatrix[0][0],projectionMatrix[1][1]); return smoothstep(1.85,.92,length(a*vec2(1.,.92)));}`;
+  float spare(){vec4 r=projectionMatrix*viewMatrix*vec4(.02,1.04,0.,1.); vec2 a=(gl_FragCoord.xy/uRes*2.-1.-r.xy/r.w)*r.w/vec2(projectionMatrix[0][0],projectionMatrix[1][1]); return smoothstep(1.85,.92,length(a*vec2(.86,.92)));}`;
 
 PB.world('web', {
   light: { dir: [.25, .55, -.8], tint: '#ffffff', shade: '#7f86b4', shadowDir: [-.2, .95, .2] }, fog: { color: '#d3d1dd', near: 10, far: 74 }, shadow: '#d3cbd2', ink: '#1f2547', grain: .8,
@@ -117,14 +119,14 @@ PB.world('web', {
       if(rail>.5){c=road(p.x)+roadSide(p.x)*p.z*smoothstep(${HALF - 2}.,14.,abs(p.x))+vec3(0.,p.y,0.); d=roadDir(p.x);}
       vec3 e=cameraPosition-c; float far=length(e), px=far*2.*uPx/(projectionMatrix[1][1]*uRes.y), hw=max(aT.w*smoothstep(${L / 2}.,${L / 2 - 8}.,abs(c.x)),px*.55); vec3 sd=normalize(cross(d,e)+1e-5);
       float W=hw*2.6+.32*(1.-rail); vQ=vec4(aQ.x*W/hw,aQ.y+uS*rail,aQ.z,hw); vR=rail; shift=c+sd*aQ.x*W-org; p=vec3(0.);`, surf: `
-      float hw=vQ.w, y=vQ.x, u=vQ.y, seed=vQ.z, px=vD*2.*uPx/(projectionMatrix[1][1]*uRes.y), g=finest(px); y+=.4*(n2(vec2(u*.55,seed*3.7))-.5)*2.; float bare=.87*spare()*(1.-vR); bare=sat(bare+(n2(vec2(y*7.+seed,u*.35))-.5)*1.1*min(1.,bare*4.)); float a=abs(y)*(1.+2.5*bare);   /* towards the rider a cord thins out and frays */
+      float hw=vQ.w, y=vQ.x, u=vQ.y, seed=vQ.z, px=vD*2.*uPx/(projectionMatrix[1][1]*uRes.y), g=finest(px); y+=.4*(n2(vec2(u*.55,seed*3.7))-.5)*2.; float open=spare(), bare=.96*open*(1.-vR); bare=sat(bare+(n2(vec2(y*7.+seed,u*.35))-.5)*1.1*min(1.,bare*4.)); float a=abs(y)*(1.+2.5*bare);   /* towards the rider a cord thins out and frays */
      
       float d=a<1.?mix(1.16,.72,a*a):.70*exp(-(a-1.)*1.25); d+=(n2(vec2(u*.8,seed+y*.7))-.5)*.5; d*=1.-bare; if(vR>.5) d+=(n2(vec2(u*.35,y*.5+3.))-.5)*.5-max(0.,y-.45)*1.4;
-      float N=exp2(floor(max(0.,log2(hw/g))+.5)), c=strokes(y*N,u,hw/N,g*9.,d,seed,px);
+      float N=exp2(floor(max(0.,log2(hw/g))+.5)), c=strokes(y*N,u,hw/N,g*9.,d,seed,px); if(vR>.5){float qc=.5*px/hw,s=smoothstep(-qc,qc,.62-abs(y)); hs=mix(hs,.4,s); c=max(c,s);}      /* the road's own cords have a solid core, loose strokes only along the edge */
       /* and loose dots round about, one galaxy each */
-      float G=g*1.8, q=.5*px/G; vec2 s=vec2(y*hw,u)/G; s.x+=n2(vec2(s.y*.4,seed))*2.; s.y+=h11(floor(s.x))*7.; vec2 i=floor(s); float h=h21(i+seed*1.7), n=(.62-.34*smoothstep(18.,46.,vD))*exp(-max(0.,a-1.)*hw/(.09+.5*hw))*(1.-bare);
-      float mote=0.; if(h<n&&a>.8) mote=smoothstep(-q,q,.20+.22*fract(h*41.)-length(s-i-.5-(vec2(fract(h*57.),fract(h*91.))-.5)*.45));
-      if(max(c,mote)<.5) discard; S.col=mix(depth(vD)*(.9+.25*hs),vec3(.80,.20,.14),step(c,.5)*step(.95,fract(h*17.3))*smoothstep(44.,26.,vD));` })));
+      float G=g*1.8, q=.5*px/G; vec2 s=vec2(y*hw,u)/G; s.x+=n2(vec2(s.y*.4,seed))*2.; s.y+=h11(floor(s.x))*7.; vec2 i=floor(s); float h=h21(i+seed*1.7), n=(.5-.42*smoothstep(12.,40.,vD))*(1.-smoothstep(0.,.3,open))*exp(-max(0.,a-1.)*hw/(.09+.5*hw))*(1.-bare);
+      float mote=0.; if(h<n&&a>.8) mote=smoothstep(-q,q,.26+.18*fract(h*41.)-length(s-i-.5-(vec2(fract(h*57.),fract(h*91.))-.5)*.45));
+      float cov=max(c,mote); if(cov<.1) discard; S.col=mix(depth(vD)*(.9+.25*hs),vec3(.80,.20,.14),step(c,.5)*step(.95,fract(h*17.3))*smoothstep(44.,26.,vD)); S.col=mix(PAPER,S.col,cov);` })));
     /* the clusters: bursts of strokes flying outwards, the great ones red at heart */
     const quad = [], c = [], q = []; star.forEach(([x, y, z, m, g], i) => { for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { quad.push(x, y, z); c.push(a, b, m, g); } q.push(...[0, 1, 2, 0, 2, 3].map(e => e + i * 4)); });
     const bursts = geo({ position: [new Float32Array(quad), 3], aS: [new Float32Array(c), 4] }, q), burst = (keep, o) => mesh(bursts, ink({ line: 0, emit: 1, fog: 0, grain: .5, side: T.DoubleSide, vary: 'vec3 vS; vec2 vR', decl: STROKES, vdecl: 'in vec4 aS;', vert: `
@@ -132,8 +134,8 @@ PB.world('web', {
       float R=(.8+3.4*aS.z+2.2*aS.w*aS.z)*smoothstep(${L / 2}.,${L / 2 - 8}.,abs(c.x)); vS=vec3(aS.xy*R,aS.w); vR=vec2(R,position.x); shift=c+(sd*aS.x+up*aS.y)*R+e*(.3+aS.z*(1.+4.*aS.w))-org; p=vec3(0.);`, surf: `
       float r=length(vS.xy)+1e-4, a=atan(vS.y,vS.x)/TAU+.5, R=vR.x, seed=floor(fract(vR.y*.137)*997.), px=vD*2.*uPx/(projectionMatrix[1][1]*uRes.y), g=finest(px*.75);
       float ray=n2(vec2(a*22.+seed,seed))*.6+n2(vec2(a*64.+seed,r*.6))*.4, core=R*.20*(.5+ray), d=r<core?1.3:1.05*exp(-(r-core)/(R*(.07+.34*ray*ray)))-.08; d*=1.-.85*spare()*(1.-.85*vS.z);
-      float N=exp2(floor(max(0.,log2(TAU*r/g))+.5)), cv=strokes(a*N,pow(r,.8)*1.2,TAU*r/N,g*7.,d,seed,px); if(cv<.5) discard;
-      float red=step(r,core*(.25+.75*hs))*vS.z; S.col=mix(depth(vD)*(.9+.25*hs),mix(vec3(.80,.17,.12),vec3(.93,.34,.20),step(.7,hs)),red); ${keep}`, ...o }));
+      float N=exp2(floor(max(0.,log2(TAU*r/g))+.5)), cv=strokes(a*N,pow(r,.8)*1.2,TAU*r/N,g*7.,d,seed,px); if(cv<.1) discard;
+      float red=step(r,core*(.25+.75*hs))*vS.z; S.col=mix(depth(vD)*(.9+.25*hs),mix(vec3(.80,.17,.12),vec3(.93,.34,.20),step(.7,hs)),red); S.col=mix(PAPER,S.col,cv); ${keep}`, ...o }));
     foam.add(burst('', {}));
     /* the red hearts are printed once more on top, so that no nearer cord can cross them */
     const hearts = burst('if(red<.5) discard;', { depthTest: false, depthWrite: false }); hearts.renderOrder = .5; foam.add(hearts);

@@ -2,7 +2,7 @@
    Layers: a great pine sweeping past close to; the ochre road and its parapet; low pines creeping along the brink;
    rocks and white surf far below; sails; a headland with its lighthouse; one big cumulus. */
 (() => {
-const PB = window.PB, { lerp, ss, V } = PB.kit, S0 = PB.shore, SEA = -18, close = p => ss(.32, .54, p) * (1 - ss(.74, .96, p));
+const PB = window.PB, { lerp, ss, V } = PB.kit, S0 = PB.shore, SEA = -18, SUN = V(-.34, 0, .42).normalize(), close = p => ss(.32, .54, p) * (1 - ss(.74, .96, p));
 
 PB.world('coast', {
   light: { dir: [-.34, .86, .42], tint: '#fffaf0', shade: '#8793bd' }, fog: { color: '#e9e6cf', near: 170, far: 2600 }, shadow: '#a87b52', ink: '#14233f', grain: .9,
@@ -17,14 +17,14 @@ PB.world('coast', {
     /* sky: Prussian bokashi above, cream at the sea's edge, and the cumulus built from overlapping discs.
        Each disc is shaded as a ball with one hard edge; the ones in front cover the ones behind */
     const puffs = [[-.30, .30, .11], [-.17, .40, .13], [.02, .47, .14], [.17, .40, .12], [-.42, .19, .10], [.31, .27, .12], [-.05, .34, .15], [.13, .26, .15], [-.24, .20, .13], [.44, .15, .10], [-.56, .10, .09], [.02, .20, .14], [.27, .13, .13], [-.38, .085, .11], [-.12, .10, .14], [.15, .075, .12], [.55, .07, .08], [.40, .055, .09], [-.70, .05, .065], [-.52, .03, .08], [.68, .035, .06], [-.25, .02, .09], [.02, .01, .09], [.28, .01, .08]];
-    scene.add(sky({ stops: [[-1, '#e9e6cf'], [0, '#f4ead0'], [.18, '#dfe6d2'], [.42, '#8dbac4'], [.70, '#3a7ba3'], [1, '#123763']], uniforms: { uPuff: { value: puffs.map(([x, y, r]) => V(x * .86, y * .56, r * .73)) }, uCl: { value: 0 } },
-      decl: `uniform vec3 uPuff[${puffs.length}]; uniform float uCl;`, surf: `
+    scene.add(sky({ stops: [[-1, '#e9e6cf'], [0, '#f4ead0'], [.18, '#dfe6d2'], [.42, '#8dbac4'], [.70, '#3a7ba3'], [1, '#123763']], uniforms: { uPuff: { value: puffs.map(([x, y, r]) => V(x * .86, y * .56, r * .73)) }, uCl: { value: 0 }, uEnd: { value: -9 } },
+      decl: `uniform vec3 uPuff[${puffs.length}]; uniform float uCl,uEnd;`, surf: `
       vec2 m=vec2((q.x-.46-uCl)*asp,q.y-uHor), w=m; w+=vec2(n2(m*26.),n2(m*26.+7.))*.022-.011; w+=vec2(n2(m*70.),n2(m*70.+3.))*.008-.004;
       vec3 best=vec3(0.); float hit=0.,num=0.;
-      for(int i=0;i<${puffs.length};i++){vec3 b=uPuff[i];vec2 d=(w-b.xy)/b.z;float l=dot(d,d);if(l<1.){best=vec3(d,sqrt(1.-l));hit=1.;num=float(i);}}
+      for(int i=0;i<${puffs.length};i++){vec3 b=uPuff[i];vec2 d=(w-b.xy)/b.z;float l=dot(d,d);if(l<1.&&b.x>uEnd){best=vec3(d,sqrt(1.-l));hit=1.;num=float(i);}}
       if(hit>.5&&m.y>-.01){float nl=dot(best,normalize(vec3(-.52,.70,.42)))-.10*smoothstep(.22,.0,m.y); float a=smoothstep(-.03,.03,nl-.20), b=smoothstep(-.03,.03,nl+.22);
         vec3 lo=vec3(.49,.66,.75), mid=vec3(.76,.83,.82), hi=vec3(.99,.965,.88); col=mix(mix(lo,mid,b),hi,a); col=mix(col,vec3(.955,.92,.82),smoothstep(.13,.0,m.y)*.75); id=.31; line=.22*smoothstep(.0,.12,m.y); grain=.55;}` }));
-    const cloud = scene.children[0].material.uniforms.uCl;
+    const { uCl, uEnd } = scene.children[0].material.uniforms;
 
     yield;
     /* the sea: darkest at the horizon, greener under the cliffs */
@@ -41,14 +41,18 @@ PB.world('coast', {
       const r = rng(seed), n = o.n ?? 26, ys = o.ys || [0, .20, .46, .72, .84, 1], rs = o.rs || [1.06, .97, .92, .87, .70, .26], cut = o.cut ?? .13;
       const out = Array.from({ length: n }, (_, i) => .84 + .30 * r() + (i % 2 ? cut : -cut) * (.6 + .8 * r())), top = Array.from({ length: n }, () => .88 + .22 * r());
       const rings = ys.map((y, j) => Array.from({ length: n }, (_, i) => { const a = (i + (r() - .5) * .35) / n * TAU, crown = j > ys.length - 3, q = rs[j] * lerp(1, out[i], crown ? .5 : 1) * (1 + (r() - .5) * .07); return V(Math.cos(a) * w * q + (o.lean || 0) * y * w, h * y * (j ? lerp(1, top[i], crown ? .4 : 1) : 1), Math.sin(a) * d * q); }));
-      const g = loft(rings, { caps: true }).toNonIndexed(); g.computeVertexNormals(); return g;
+      const g = loft(rings, { caps: true }).toNonIndexed(); g.computeVertexNormals(); if (!o.planes) return g;
+      /* a headland is lit by the buttress: each side of one is all light or all shade, from the foot to the brink. uv = (light, wall) */
+      const N = g.attributes.normal, uv = g.attributes.uv, wall = i => { const l = []; for (let j = 0; j < ys.length - 2; j++) if (j > ys.length - 4 || N.getY((j * n + i) * 6) < .7) for (let q = 0; q < 6; q++) l.push((j * n + i) * 6 + q); return l; };
+      uv.array.fill(0); for (let i = 0; i < n; i++) { const w = wall(i), s = V(); for (const q of w) s.add(V(N.getX(q), 0, N.getZ(q))); const lit = s.normalize().dot(SUN) > o.planes ? 1 : 0; for (const q of w) uv.setXY(q, lit, 1); }
+      return g;
     };
     /* beds of rock as fine level gouges, a few upright clefts, and grass hanging ragged over the brink (above uTop) */
     const rockSurf = `float r0=vP.y*uStr*1.9+n2(vP.xz*uStr*.25)*1.4+vP.x*uStr*.10, i=floor(r0), th=(n2(vec2((vP.x+vP.z)*uStr*.8+i*5.,i*3.7))-.60)*1.1; S.col=mix(S.col,S.col*vec3(.78,.68,.66),step(abs(fract(r0)-.5),th)); S.th=.50+.10*(n2(vP.xz*uStr*.6)-.5);
-      float cl=(vP.x*.8+vP.z)*uStr*.75+n2(vP.xy*uStr*.5)*.9; if(abs(fract(cl)-.5)<(n2(vec2(floor(cl)*7.,vP.y*uStr*.7))-.60)*.45)S.col=S.shade;
+      float cl=(vP.x*.8+vP.z)*uStr*.75+n2(vP.xy*uStr*.5)*.9; if(abs(fract(cl)-.5)<(n2(vec2(floor(cl)*7.,vP.y*uStr*.7))-.60)*.45)S.col*=vec3(.72,.60,.62);
       if(vW.y<${SEA}.+1.5+1.3*n2(vec2(vP.x*uStr*3.,1.)))S.col*=vec3(.60,.56,.62); /* wet to the tide line */
       float hang=vP.y+uTop*(.10*n2(vP.xz*uStr*.9)+.03*abs(fract((vP.x-vP.z)*uStr*2.)-.5)); if(hang>uTop&&N.y>.18){S.col=mix(vec3(.56,.64,.33),vec3(.45,.56,.31),step(.6,n2(vP.xz*uStr*vec2(.5,2.))));S.hasShade=1.;S.shade=vec3(.24,.42,.34);S.th=.60;S.cut=0.;S.id+=.11;}`;
-    const rock = (o = {}, str = .45, top = 1e3) => ink(Object.assign({ color: '#e8c48a', shade: '#8c84a4', line: .55, self: .4, cut: .10, cutF: 2, decl: 'uniform float uStr,uTop;', uniforms: { uStr: { value: str }, uTop: { value: top } }, surf: rockSurf }, o));
+    const planes = 'if(vUv.y>.5&&S.th<.6){nl=vUv.x*2.-1.;S.id+=.02*(1.-vUv.x);}', rock = (o = {}, str = .45, top = 1e3) => ink(Object.assign({ color: '#e8c48a', shade: '#8c84a4', line: .55, self: .4, cut: .10, cutF: 2, decl: 'uniform float uStr,uTop;', uniforms: { uStr: { value: str }, uTop: { value: top } }, surf: rockSurf }, o));
     /* surf round a rock: a ring on the water whose white edge breathes in and out in scallops */
     const ringG = (() => { const g = new T.RingGeometry(.80, 1.75, 72, 1); g.rotateX(-Math.PI / 2); return g; })();
     const foam = (o = {}) => ink(Object.assign({ color: '#f8f6ea', emit: 1, line: .35, fog: .5, side: T.DoubleSide, surf: `
@@ -65,13 +69,13 @@ PB.world('coast', {
 
     /* two headlands. The near one carries the corniche on round the corner, the far one the lighthouse */
     const near = new T.Group(), farH = new T.Group(); scene.add(near, farH);
-    near.add(mesh(lump(12, 62, 40, 38, { n: 46, cut: .10, ys: [0, .14, .30, .45, .475, .70, .84, 1], rs: [1.10, 1.0, .96, .93, .86, .80, .62, .2] }), rock({ cutF: 1, surf: rockSurf + 'if(vP.y>16.9&&vP.y<19.6){S.id=vP.y<18.3?.77:.71;S.col=vP.y<18.3?vec3(.97,.88,.68):vec3(.74,.55,.38);S.cut=0.;}' }, .42, 28)));
+    near.add(mesh(lump(12, 62, 40, 38, { n: 46, cut: .10, planes: .6, ys: [0, .14, .30, .45, .475, .70, .84, 1], rs: [1.10, 1.0, .96, .93, .86, .80, .62, .2] }), rock({ cutF: 1, surf: rockSurf + planes + 'if(vP.y>16.9&&vP.y<19.6){S.id=vP.y<18.3?.77:.71;S.col=vP.y<18.3?vec3(.97,.88,.68):vec3(.74,.55,.38);S.cut=0.;}' }, .42, 28)));
     yield;
     near.add(mesh(ringG, foam(), 0, .2, 0)); near.children[1].scale.set(64, 1, 42);
     /* the tall sea stack belongs to the headland and keeps its place off the point */
     const stack = mesh(stackG, stackInk(), -84, -.5, 8), surf = mesh(ringG, foam(), -84, .2, 8); stack.scale.set(10, 21, 10); surf.scale.set(10.5, 1, 9.5); near.add(stack, surf);
     yield;
-    farH.add(mesh(lump(23, 88, 40, 30, { n: 48, cut: .10 }), rock({ line: .4, cutF: .6 }, .36, 25)), mesh(ringG, foam({ line: .2 }), 0, .2, 0)); farH.children[1].scale.set(92, 1, 42);
+    farH.add(mesh(lump(23, 88, 40, 30, { n: 48, cut: .10, planes: .6 }), rock({ line: .4, cutF: .6, surf: rockSurf + planes }, .36, 25)), mesh(ringG, foam({ line: .2 }), 0, .2, 0)); farH.children[1].scale.set(92, 1, 42);
     yield;
     /* height of the ground on a headland, for standing things on it */
     const ray = new T.Raycaster(), crown = (g, x, z) => { ray.set(V(x, 200, z), V(0, -1, 0)); return ray.intersectObject(g.children[0])[0].point.y - .4; };
@@ -129,18 +133,18 @@ PB.world('coast', {
       pad(P, r, 1.45, 2.50, .16, .55, .165); pad(P, r, 3.35, 2.13, .24, .55, .16); pad(P, r, 3.9, 2.68, .14, .6, .17); pad(P, r, 5.2, 2.47, .18, .8, .17, .05); pad(P, r, 6.5, 2.60, .18, .5, .165); pad(P, r, -2.2, 2.52, .18, .85, .17); pad(P, r, -1.0, 2.72, .14, .45, .16); return merge(P); })();
     yield;
     /* its bark in plates, each with its own key line */
-    const plates = barkSurf.replace(/\{float b=.*?;\}/, `{vec2 c=vec2(vUv.x*8.,vP.y*3.1+vP.x*2.2+n2(vec2(vUv.x*8.,vP.y*2.+vP.x))*.7);c.x+=.5*mod(floor(c.y),2.)+n2(c*.9)*.5;vec2 i=floor(c);S.id+=mod(i.x*3.+i.y*5.,11.)*.037;S.col*=.84+.32*h21(i);S.line=.62;}`);
+    const plates = barkSurf.replace(/\{float b=.*?;\}/, `{vec2 c=vec2(vUv.x*8.,vP.y*3.1+vP.x*2.2+n2(vec2(vUv.x*8.,vP.y*2.+vP.x))*.7);c.x+=.5*mod(floor(c.y),2.)+n2(c*.9)*.5;vec2 i=floor(c);S.id+=.5+mod(i.x*3.+i.y*5.,11.)*.031;S.col*=.84+.32*h21(i);S.line=.62;}`);
     scene.add(mesh(big, pineInk({ line: 1, wrap: 74, cutF: 16, surf: plates }), 42, 0, 2.7));
 
     yield;
     /* gulls riding the updraught, seen from above */
     const half = [[0, .06], [.16, .12], [.42, .27], [.78, .24], [1.30, -.04], [.76, .10], [.42, .10], [.15, -.07]], gull = merge([[card([...half, [0, -.16], ...half.slice(1).reverse().map(([x, y]) => [-x, y])]), { color: '#fdfaf0' }]]);
-    const gulls = scatter(gull, ink({ color: '#fdfaf0', line: .6, emit: 1, side: T.DoubleSide, wrap: 90, par: .75, vert: 'float a=abs(p.x);p.y+=a*a*.16*sin(uT*2.1+inst*2.)*step(-.1,sin(uT*.5+inst)); shift.y+=.6*sin(uT*.5+inst*2.1);', surf: 'if(abs(vP.x)>1.){S.col=vec3(.16,.20,.32);}' }), 4, i => M4([43, 48, 9, 69][i], [-2.4, -3.2, -2.8, -2.2][i], [-24, -27, -30, -22][i], 0, 0, [.22, -.12, .18, -.2][i], [1.15, .95, 1.1, 1][i])); scene.add(gulls);
+    const gulls = scatter(gull, ink({ color: '#fdfaf0', line: .6, emit: 1, side: T.DoubleSide, wrap: 90, par: .75, vert: 'float a=abs(p.x);p.y+=a*a*.16*sin(uT*2.1+inst*2.)*step(-.1,sin(uT*.5+inst)); shift.y+=.6*sin(uT*.5+inst*2.1);', surf: 'if(abs(vP.x)>1.){S.col=vec3(.16,.20,.32);}' }), 4, i => M4([43, 48, 2, 81][i], [-2.4, -3.2, -2.8, -2.2][i], [-24, -27, -30, -22][i], 0, 0, [.22, -.12, .18, -.2][i], [1.15, .95, 1.1, 1][i])); scene.add(gulls);
 
     return { scene, update(f, p) {
       going.position.x = f.s - f.ls; gulls.position.x = .75 * going.position.x;
-      /* near the road the cloud stands over the bill and leaves the head against blue */
-      const c = close(p), slim = Math.max(0, 1.6 - f.asp); cloud.value = lerp(.02, -.03, p) + (.37 + .55 * slim) * ss(0, .3, c);
+      /* near the road the cloud stands ahead of the bill and leaves the head against blue. A tall print goes without the low heaps at its end, which would peep over the bill */
+      const c = close(p), slim = Math.max(0, 1.6 - f.asp); uCl.value = lerp(.02, -.03, p) + (.37 + .75 * slim) * ss(0, .3, c); uEnd.value = slim > 0 ? -.4 : -9;
       /* the points of the headlands stay clear of the bill: further over in a tall print, and while the eye is high */
       const over = (1 - c * c) * (slim * (.28 + .22 * p) + .17 * p);
       S0.put(farH, f, lerp(.98, .74, p) + slim * .42 + over, 330, SEA); S0.put(near, f, lerp(1.42, 1.08, p) + slim * .70 + over, 165, SEA);

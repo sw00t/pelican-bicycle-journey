@@ -6,7 +6,7 @@
 (() => {
 PB.pelican = (k) => {
   const { T, V, ink, mesh, clamp, lerp, ss, TAU, n1, h1, merge, M4, loft } = k, MT = PB.MOUNT, D2R = Math.PI / 180;
-  const WHITE = '#f6f1e4', BILL = '#f3aa3a', POUCH = '#e8752b', LEG = '#e8722c', INDIGO = '#24407a', BILL_ID = .41, SKIN_ID = .2;
+  const WHITE = '#f6f1e4', BILL = '#f3aa3a', POUCH = '#e8752b', LEG = '#e8722c', INDIGO = '#24407a', BILL_ID = .41, SKIN_ID = .2, LEG_ID = .63;
   const group = new T.Group();
 
   /* ---- small tools ------------------------------------------------------ */
@@ -81,8 +81,12 @@ PB.pelican = (k) => {
     const hs = k.card([[-.034, 0], [-.026, .026], [-.010, .042], [.010, .043], [.020, .030], [.022, .012], [.030, 0]], { curve: 4, depth: .008 }); hs.translate(BX + .66 * BL, top(.66) - .004, -.004);
     return merge([[loft(rows, { caps: 1 }), { color: BILL, id: 0 }], [loft(nail, { caps: 1 }), { color: '#dd6426', id: 1 }], [hs, { color: '#f0a63c', id: 2 }]]);
   })();
-  head.add(mesh(bill, ink({ id: BILL_ID, vcol: 1, aid: 1, line: .8, cut: .2, cutF: 60, th: -.02, decl: STROKE + LOD + DEEP, surf: `deep(S,k,vC*vec3(.86,.74,.58));
-    float near=smoothstep(230.,420.,ppm(vD)); S.line*=bare()?1.:fine(vD,.36)*mix(smoothstep(.08,.11,vP.x),1.,near);
+  /* GLSL: the outer end of the bill keeps a least depth in the print, so that there is orange left between its two edges. s runs from 0 to 1 along it, w is its true depth */
+  const DEEPER = (s, w) => `p.y+=n.y*.5*smoothstep(.45,.85,${s})*max(0.,4.6/ppmAt(p,M)-${w});`;
+  const PPM = `float ppmAt(vec3 p,mat4 M){return projectionMatrix[1][1]*.5*uRes.y/(uPx*-(viewMatrix*M*vec4(p,1.)).z);}`;
+  head.add(mesh(bill, ink({ id: BILL_ID, vcol: 1, aid: 1, line: .8, cut: .2, cutF: 60, th: -.02, vdecl: PPM, vert: DEEPER(`(position.x-${BX.toFixed(3)})/${BL.toFixed(3)}`, '.026'), decl: STROKE + LOD + DEEP, surf: `deep(S,k,vC*vec3(.86,.74,.58));
+    float near=smoothstep(230.,420.,ppm(vD)); if(ppm(vD)<215.)S.id=uId;    /* small, the horn and the nail are one shape with the bill */
+    S.line*=bare()?mix(.5,1.,near):fine(vD,.36)*mix(smoothstep(.08,.11,vP.x),1.,near);
     float s=(vP.x-${BX.toFixed(3)})/${BL.toFixed(3)}; if(vP.x<.05+.95*${BL.toFixed(3)}&&vC.g>.6&&vC.g<.68){
       stroke(S,abs(vP.z)<.006&&N.y>.2?vP.z:1.,.0016*(1.-s),.3);
       float y=vP.y-(.027-.040*s+.014*s*s)+(.046*pow(max(1.-s,0.),1.6)+.0165)*.56; float px=length(vec2(dFdx(s),dFdy(s)))*uPx; S.line*=mix(smoothstep(-.006,.003,y),1.,near);   /* from afar one line does for the lower edge and the jaw */
@@ -100,18 +104,22 @@ PB.pelican = (k) => {
     if(bare()){ S.line=.5; if(S.col.r<.2)S.id+=.2; } else S.line*=near;` })));
 
   /* ---- pouch: hangs from the two rods of the lower jaw to the throat ----- */
-  const NP = 19, PC = 14, pouchMat = ink({ color: POUCH, line: .95, cut: .3, cutF: 44, th: -.08, aid: 1, side: T.DoubleSide, decl: STROKE + LOD + DEEP, surf: `S.line*=lod(vD,.35); deep(S,k,vec3(.80,.35,.12));
-    float long_=1./(length(vec2(dFdx(vUv.y),dFdy(vUv.y)))*uPx+1e-5);          /* how many pixels the pouch measures: fewer folds when it is small */
+  const uToHead = { value: new T.Matrix4() }, uSide = { value: 1 };      // how squarely the pouch faces the viewer: a turn towards him matters less than one away
+  const NP = 19, PC = 14, pouchMat = ink({ color: POUCH, uniforms: { uSide, uToHead }, line: .95, cut: .3, cutF: 44, th: -.08, aid: 1, side: T.DoubleSide, vdecl: PPM, vary: 'float vRod', vert: `vRod=aId; if(aId>.5){${DEEPER('uv.y', '.026')}}`, decl: 'uniform float uSide; uniform mat4 uToHead;' + STROKE + LOD + DEEP, surf: `S.line*=lod(vD,.35); deep(S,k,vec3(.80,.35,.12));
+    /* small, the jaw is one shape with the bill it shuts against, and so is what little of the pouch lies over the bill's outer end: lines between them would fill it */
+    vec3 h=(uToHead*vec4(vP,1.)).xyz; float s=(h.x-${BX.toFixed(3)})/${BL.toFixed(3)}, low=.027-.040*s+.014*s*s-.046*pow(max(1.-s,0.),1.6)-.0165;
+    if(ppm(vD)<420.&&(vRod>.5||s>.5&&h.y>low-4./ppm(vD)))S.id=${BILL_ID};
+    float long_=uSide<.72?0.:1./(length(vec2(dFdx(vUv.y),dFdy(vUv.y)))*uPx+1e-5);          /* how many pixels the pouch measures: fewer folds when it is small, and none when it turns away, where they would break up */
     if(S.id>uId+.05){S.col=vec3(.945,.63,.21);S.shade*=vec3(1.02,1.34,1.05);S.line=mix(.30,.5,smoothstep(230.,420.,ppm(vD))); if(ppm(vD)<300.)S.id=${BILL_ID};} else { if(!gl_FrontFacing){S.col*=vec3(.93,.80,.78);S.shade*=vec3(.93,.84,.8);}
       /* stretch folds, from the jaw downwards, each a little shorter than the last */
-      float a=abs(vUv.x-.5)*2.; for(int i=0;i<5;i++){float fi=float(i);float v0=.10+fi*.135+.03*(1.-a)*(1.-a)*(3.-fi);float reach=.62-.09*fi+.10*h11(fi*3.);if(long_<(mod(fi,2.)>.5?190.:80.))continue; stroke(S,vUv.y-v0,.0045*smoothstep(reach-.42,1.,a)*step(reach-.4,a),.26);} }` });
+      float a=abs(vUv.x-.5)*2.; for(int i=0;i<5;i++){float fi=float(i);float v0=.10+fi*.135+.03*(1.-a)*(1.-a)*(3.-fi);float reach=1.12-.09*fi+.10*h11(fi*3.)-.5*smoothstep(.72,.84,uSide);if(long_<(mod(fi,2.)>.5?190.:80.))continue; stroke(S,vUv.y-v0,.0045*smoothstep(reach-.42,1.,a)*step(reach-.4,a),.26);} }` });
   const pouch = grids(pouchMat, [{ m: NP, n: PC, id: 0 }, { m: NP, n: 6, closed: 1, id: 1 }, { m: NP, n: 6, closed: 1, id: 1 }]);
   const sacRest = [.124, .118, .089, .054, .021], sac = sacRest.map(() => ({ p: V(), v: V(), t: V() })), sacD = Array.from({ length: 7 }, () => V());
 
   /* ---- feathers: every one a small bent blade in one buffer -------------- */
   const TS = [0, .24, .47, .66, .80, .90, .965, 1], NS = TS.length;
   const PROF = { round: [.55, .80, .96, 1, .93, .74, .45, .05], finger: [.55, .90, 1, .88, .74, .60, .38, .05], blade: [.55, .82, .96, 1, .95, .78, .46, .05], lance: [.80, 1, .92, .70, .46, .26, .11, .01], square: [.6, .78, .9, 1, 1.04, 1.04, .95, .66], thumb: [.18, .62, .92, 1, .95, .76, .46, .05] };
-  /* f: per feather numbers for the shader: has its own line (2: along its upper edge alone) when the wing is folded, when it is open, black above, black below. .8 there means black from .4 of its length on: no dark specks between the coverts */
+  /* f: per feather numbers for the shader: has its own line (2: along its upper edge alone; .9 and .5: only from nearer and from close by, where feathers lie nearly parallel and lines would crowd) when the wing is folded, when it is open, black above, black below. .8 there means black from .4 of its length on: no dark specks between the coverts */
   const feathers = [], addF = o => { feathers.push(o); return o; };
   const LH = .265, LF = .345, LP = .145;                         // humerus, forearm, hand
   const vec = a => V(...a).normalize(), mixv = (a, b, t) => V(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)).normalize();
@@ -120,9 +128,9 @@ PB.pelican = (k) => {
     /* primaries, inner to outer. phi: angle from straight back towards the wing tip when open */
     row(9, (t, i) => ({ kind: 'P', bone: 2, u: lerp(.05, 1, t), len: [.345, .375, .41, .445, .475, .50, .51, .50, .45][i], wid: .068, prof: PROF.finger, off: -.004, fold: mixv([-.975, -.09, -.13], [-.93, -.33, -.03], t), phi: lerp(12, 84, t ** .9), roll: .16, bend: .10 + .10 * t, f: [i % 3 ? 0 : 1, 1, .9, .9] }));
     /* secondaries, elbow to wrist: the outer half is black, the next two only underneath, the inner ones white */
-    row(10, (t, i) => ({ kind: 'S', bone: 1, u: lerp(.02, .97, t), len: lerp(.315, .325, t), wid: .068, prof: PROF.blade, off: .000, fold: mixv([-.955, -.13, -.24], [-.955, -.20, -.17], t), phi: lerp(-6, 13, t), roll: .15, bend: .05, f: [i % 2, 1, i > 4 ? .8 : 0, i > 2 ? .8 : 0] }));
+    row(10, (t, i) => ({ kind: 'S', bone: 1, u: lerp(.02, .97, t), len: lerp(.315, .325, t), wid: .068, prof: PROF.blade, off: .000, fold: mixv([-.955, -.13, -.24], [-.955, -.20, -.17], t), phi: lerp(-6, 13, t), roll: .15, bend: .05, f: [i % 2 / 2, 1, i > 4 ? .8 : 0, i > 2 ? .8 : 0] }));
     /* tertials along the humerus */
-    row(4, (t, i) => ({ kind: 'S', bone: 0, u: lerp(.35, .98, t), len: lerp(.27, .31, t), wid: .075, prof: PROF.blade, off: .003, fold: mixv([-.95, -.14, -.22], [-.955, -.13, -.24], t), phi: lerp(-16, -6, t), roll: .13, bend: .04, f: [i % 2, 0, 0, 0] }));
+    row(4, (t, i) => ({ kind: 'S', bone: 0, u: lerp(.35, .98, t), len: lerp(.27, .31, t), wid: .075, prof: PROF.blade, off: .003, fold: mixv([-.95, -.14, -.22], [-.955, -.13, -.24], t), phi: lerp(-16, -6, t), roll: .13, bend: .04, f: [i % 2 / 2, 0, 0, 0] }));
     /* greater coverts over them, and the white lining underneath */
     row(10, (t, i) => ({ kind: 'C', bone: 1, u: lerp(.03, .98, t), len: .185, wid: .064, prof: PROF.round, off: .012, offF: .030, fold: mixv([-.95, -.16, -.20], [-.95, -.26, -.10], t), phi: lerp(-5, 13, t), roll: .16, bend: .02, f: [0, +(i % 3 === 1), 0, 0] }));
     row(3, t => ({ kind: 'C', bone: 0, u: lerp(.45, .97, t), len: .185, wid: .074, prof: PROF.round, off: .014, offF: .034, fold: mixv([-.95, -.18, -.16], [-.95, -.16, -.20], t), phi: lerp(-14, -6, t), roll: .16, bend: .02, f: [0, 0, 0, 0] }));
@@ -137,7 +145,7 @@ PB.pelican = (k) => {
       return { kind: 'B', at, dirB: d, nB: n, atF: at.clone().add(V(-.005, .0, .055 * t)), dirF: d.clone().add(V(0, -.10 * t, .30 * t)).normalize(), len: lerp(.38, .32, t), wid: .092, prof: PROF.blade, roll: -.12, bend: -.03, f: [t ? t > .3 ? 2 : 1 : 0, 0, 0, 0] }; });
   }
   /* tail: short and square, a shallow roof, carried well clear of the creel */
-  for (let i = 0; i < 7; i++) { const t = i / 6 * 2 - 1; addF({ kind: 'T', side: 1, seed: 300 + i, at: V(-.420, 1.016 - .020 * t * t, t * .058), len: .315 + .006 * t * t, wid: .080, prof: PROF.square, dirB: vec([-.95, .23 - .06 * t * t, t * .24]), nB: vec([.2, 1, t * .75]), roll: t > 0 ? .10 : -.10, bend: .02, f: [i % 2, i % 2, 0, 0] }); }
+  for (let i = 0; i < 7; i++) { const t = i / 6 * 2 - 1; addF({ kind: 'T', side: 1, seed: 300 + i, at: V(-.420, 1.016 - .020 * t * t, t * .058), len: .315 + .006 * t * t, wid: .080, prof: PROF.square, dirB: vec([-.95, .23 - .06 * t * t, t * .24]), nB: vec([.2, 1, t * .75]), roll: t > 0 ? .10 : -.10, bend: .02, f: [i % 2 * .9, i % 2, 0, 0] }); }
   /* crest: six pale yellow tufts at the nape, cut as one shape with one contour */
   [[-.014, .050, 27, .104], [-.030, .040, 13, .136], [-.042, .022, -2, .152], [-.050, .000, -18, .146], [-.054, -.024, -35, .126], [-.054, -.048, -52, .098]].forEach(([x, y, dir, len], i) => {
     const z = i % 2 ? .010 : -.010, r = dir * D2R; addF({ kind: 'N', side: 1, seed: 340 + i, splay: (i % 2 ? 1 : -1) * (.12 + .12 * i), id: 999, at: V(x, y, z), len, wid: .040, prof: PROF.lance, dirB: vec([-Math.cos(r), Math.sin(r), z * 5]), nB: vec([-Math.sin(r) * .25, -Math.cos(r) * .25, 1]), roll: 0, bend: 0, curl: -.20, f: [0, 0, -1, -1], tint: '#f2d98e' }); });
@@ -156,7 +164,8 @@ PB.pelican = (k) => {
     if(vF.z<-.5){ S.line=.55*smoothstep(.04,.30,v); deep(S,k,vec3(.84,.67,.30)); }   /* the crest is one shape with one contour */
     else { /* inner lines start at the tip and die away towards the root, sooner when the wing is folded. Far off there are none */
       float dark=gl_FrontFacing?vF.z:vF.w, finest=ppm(vD)*uPx-(dark>.5?100.:0.), own=uOpen<.5?vF.x:vF.y; if(own>1.5)S.line*=smoothstep(.25,.55,u);
-      S.id=uId+(.003+.003*mod(tag,3.))*min(own,1.)*smoothstep(mix(.40,.10,uOpen),mix(.95,.7,uOpen),v)*smoothstep(100.,160.,finest);
+      /* a line is cut whole or not at all: the smaller she is, the fewer feathers have one */
+      S.id=uId+(.004+.004*mod(tag,3.))*step(.1,own)*smoothstep(mix(.40,.10,uOpen),mix(.95,.7,uOpen),v)*step(own<.75?700.:own<.95?260.:mix(100.,170.,fract(tag*.618)),finest);
       if(dark>.5&&v>2.-2.*dark){ S.col=vec3(.185,.212,.305); S.id+=.27;
         /* white-line cutting: the shaft, and a sliver of light down the leading vane */
         float sh=abs(u-.42-.03*v)/e/uPx, ed=u/e/uPx; float a=(1.-smoothstep(.45,1.1,sh))*smoothstep(1.,.55,v)*near*.65; a=max(a,(1.-smoothstep(.4,1.,abs(ed-2.7)))*smoothstep(.25,.5,v)*smoothstep(1.,.85,v)*near*.8); S.col=mix(S.col,vec3(.70,.72,.76),a); } }` })));
@@ -191,10 +200,10 @@ PB.pelican = (k) => {
   const STOUT = w => `p+=n*.5*max(0.,5./(projectionMatrix[1][1]*.5*uRes.y/(uPx*-(viewMatrix*M*vec4(p,1.)).z))-${w});`;
   const inst = (g, m) => { const o = new T.InstancedMesh(g, m, 2); o.instanceMatrix.setUsage(T.DynamicDrawUsage); o.frustumCulled = false; group.add(o); return o; };
   const thigh = inst(thighG, ink({ vcol: 1, aid: 1, line: .95, self: 1, cut: .3, cutF: 34, th: -.04, vert: `if(aId>.5){${STOUT('.036')}}`, decl: LOD + DEEP, surf: `
-    /* the thigh grows out of the belly without a seam */
-    if(vC.b>.7){ S.line*=lod(vD,.6); S.id=${SKIN_ID}+.006*smoothstep(.03,-.10,vP.y); } else { S.line=limb(.8,vD); deep(S,k,vec3(.74,.32,.12)); }` }));
-  const shank = inst(shankG, ink({ color: LEG, line: .8, th: -.02, vert: STOUT('.036'), decl: STROKE + LOD + DEEP, surf: `S.line=limb(.8,vD);deep(S,k,vec3(.74,.32,.12));if(vP.y<-.05&&vP.y>-.25){float b=fract(vP.y*25.);if(N.x>.35&&fwidth(vP.y)*uPx<.0016)stroke(S,b-.5,.03,.2);}` }));
-  const foot = inst(footG, ink({ color: LEG, line: .85, th: -.02, decl: LOD + DEEP + `float toe(vec2 p,vec2 b){vec2 a=vec2(-.06,.0);float h=clamp(dot(p-a,b-a)/dot(b-a,b-a),0.,1.);return length(p-a-(b-a)*h);}`, surf: `S.line=limb(.85,vD);deep(S,k,vec3(.74,.32,.12));
+    /* the thigh grows out of the belly without a seam, and the shank out of its lower end: one id for the whole bare leg and its foot */
+    if(vC.b>.7){ S.line*=lod(vD,.6); S.id=${SKIN_ID}+.006*smoothstep(.03,-.10,vP.y); } else { S.id=${LEG_ID}+vInst*.38196; S.line=limb(.8,vD); deep(S,k,vec3(.74,.32,.12)); }` }));
+  const shank = inst(shankG, ink({ id: LEG_ID, color: LEG, line: .8, th: -.02, vert: STOUT('.036'), decl: STROKE + LOD + DEEP, surf: `S.line=limb(.8,vD);deep(S,k,vec3(.74,.32,.12));if(vP.y<-.05&&vP.y>-.25){float b=fract(vP.y*25.);if(N.x>.35&&fwidth(vP.y)*uPx<.0016)stroke(S,b-.5,.03,.2);}` }));
+  const foot = inst(footG, ink({ id: LEG_ID, color: LEG, line: .85, th: -.02, decl: LOD + DEEP + `float toe(vec2 p,vec2 b){vec2 a=vec2(-.06,.0);float h=clamp(dot(p-a,b-a)/dot(b-a,b-a),0.,1.);return length(p-a-(b-a)*h);}`, surf: `S.line=limb(.85,vD);deep(S,k,vec3(.74,.32,.12));
     /* four toes stand up out of the web; claws are dark */
     vec2 p=vP.xz; float a=min(min(toe(p,vec2(.150,.006)),toe(p,vec2(.102,-.052))),min(toe(p,vec2(.118,.060)),toe(p,vec2(.002,-.066))));
     float w=.0085; if(vP.y>.004){ if(a>w){S.col*=vec3(1.0,.90,.86);S.id+=.13;S.line=.3;}else if(a>w-.004)S.line=.3; if(ppm(vD)<300.)S.id=uId+vInst*.38196; } if(p.x>.142||(p.x>.098&&p.y<-.048)||(p.x>.112&&p.y>.054)||(p.y<-.066)){S.col=vec3(.17,.15,.2);S.shade=S.col*.7;}` }));
@@ -301,10 +310,12 @@ PB.pelican = (k) => {
 
     /* at a stop the bicycle leans to the planted foot (bike.js sets f.halt and f.lean), and the bird slides a little that way */
     const lean = f.lean || 0; group.rotation.x = lean;
+    /* the leg goes out while she brakes, the foot just clear of the ground. She sets it down as the wheels come to rest, and her weight follows */
+    const plant = ss(.15, .95, stop), landed = plant * (1 - ss(.08, .36, f.v || 0));
     /* body: sits on the saddle, rocks from the hips with the pedals */
     const ped = f.crank || 0, rock = Math.min(1.2, cad) * (1 - stop), breathe = Math.sin(t * 1.5) * .004, fly = ss(.2, .9, st.open);
     Be.set(Math.sin(ped) * .030 * rock + stop * .10 + rufB * Math.sin(rat) * .07, Math.cos(ped) * .018 * rock, .012 * Math.sin(ped * 2 + .6) * rock + fly * .10 + stop * .05);
-    Bq.setFromEuler(Be); Bm.makeRotationFromQuaternion(Bq); a.copy(seat).applyQuaternion(Bq); Bm.setPosition(seat.x - a.x, seat.y - a.y + .008 * Math.cos(ped * 2) * rock + (1 - g) * .012 + .016 * (1 - Math.sin(st.beat - .5)) * ss(.5, 1, st.open) - stop * .030, seat.z - a.z + stop * .035);
+    Bq.setFromEuler(Be); Bm.makeRotationFromQuaternion(Bq); a.copy(seat).applyQuaternion(Bq); Bm.setPosition(seat.x - a.x, seat.y - a.y + .008 * Math.cos(ped * 2) * rock + (1 - g) * .012 + .016 * (1 - Math.sin(st.beat - .5)) * ss(.5, 1, st.open) - stop * .016 - landed * .014, seat.z - a.z + stop * .035);
     const puff = 1 + breathe + rufB * .15 + rufT * .04; sB.set(0, 0, 1).applyQuaternion(Bq);
     BODY.forEach((r, i) => { const an = r[2] * D2R; c.set(r[0], r[1], 0).applyMatrix4(Bm); nn.set(-Math.sin(an), Math.cos(an), 0).applyQuaternion(Bq); ring(i, c, nn, sB, r[3] * puff, r[4] * puff, r[5] * puff); });
 
@@ -312,11 +323,11 @@ PB.pelican = (k) => {
     st.roll = ease(st.roll, (f.sway || 0) + (f.roll || 0), 1.6); st.pitch = ease(st.pitch, f.pitch || 0, 1.6); st.bump = ease(st.bump, f.bump || 0, 1.6);
     const dr = clamp((f.sway || 0) + (f.roll || 0) - st.roll, -.2, .2), dp = clamp((f.pitch || 0) - st.pitch, -.2, .2), db = clamp((f.bump || 0) - st.bump, -.08, .08);
     /* where to look: a target, the road, or now and then the viewer. To the side a turn of the head is enough, and never so far that the bill
-       points straight away from the viewer or straight at him: birds look with one eye. For a target straight behind her she looks back over her shoulder */
+       points straight away from the viewer or straight at him: birds look with one eye. For a target straight behind her she looks back over the shoulder nearer to him, so that her face passes by on the way */
     let yaw = 0, pit = -.02; const seen = f.cam ? Math.atan2(f.cam.position.z, f.cam.position.x) : Math.PI / 2;
     if (f.lookV) {
       look.copy(f.lookV).sub(H0); yaw = Math.atan2(look.z, look.x); pit = Math.atan2(look.y, Math.hypot(look.x, look.z)) * .8;
-      if (-look.x > .94 * look.length()) { yaw = clamp(yaw, -2.75, 2.75); pit = Math.max(pit, -.2); } else yaw = clamp(yaw * .85, clamp(seen - 2.4, -.95, 0), clamp(seen - .9, 0, .95));
+      if (-look.x > .94 * look.length()) { yaw = Math.min(Math.abs(yaw), 2.75) * (seen < 0 ? -1 : 1); pit = Math.max(pit, -.2); } else yaw = clamp(yaw * .85, clamp(seen - 2.4, -.95, 0), clamp(seen - .9, 0, .95));
     } else { const W = 11.5, n = Math.floor(t / W), at = t - n * W - 3 - h1(n * 1.7) * 4.5, gl = env(0, .7, 2.3, 3.1, at); if (gl > 0) { yaw = clamp(seen - 1.05, 0, .72) * gl; pit = -.03; } else yaw = (n1(t * .23) - .5) * .16; }
     /* the neck starts to turn first and the head follows; both come to rest softly, never faster than a calm bird would */
     const pace = 1.5 - .35 * ss(1.2, 2.4, Math.abs(yaw)), turn = (k, to) => { if (first) { st[k] = to; st[k + 'V'] = 0; } st[k + 'V'] = clamp(st[k + 'V'] + ((to - st[k]) * 20 - 9 * st[k + 'V']) * dt, -pace, pace); st[k] += st[k + 'V'] * dt; };
@@ -346,7 +357,7 @@ PB.pelican = (k) => {
     uLid.value = Math.max(.32 + .30 * savour, yawn * .75, blink(t));
 
     /* pouch: five weights on springs, slung between the jaw and the throat */
-    const jaw = gape * .84 + snap * .62 + .012, bow = 1 + jaw * .9, cj = Math.cos(jaw), sj = Math.sin(jaw), hx = .004, hyy = -.036;
+    const jaw = gape * .84 + snap * .62, bow = 1 + jaw * .9, cj = Math.cos(jaw), sj = Math.sin(jaw), hx = .004, hyy = -.036;
     const along = s => Math.max(0, (lerp(.004, BX + BL * .985, s) - BX) / BL);
     const rim = (s, o) => { const u = along(s), x = lerp(.004, BX + BL * .985, s) - hx, y = (top(u) - hgt(u)) * .92 - .004 - hyy; return o.set(hx + x * cj + y * sj, hyy + y * cj - x * sj, 0).applyMatrix4(Hm); };
     const rimW = s => { const u = Math.min(along(s), .97); return lerp(.0575, wid(u) * .96, ss(0, .09, s)) * (1 - ss(.90, 1, s) * .8) * (1 + (bow - 1) * Math.sin(Math.min(1, s * 1.05) * Math.PI)); };
@@ -368,7 +379,7 @@ PB.pelican = (k) => {
       S.v.y += Math.sin(ped * 2 - i * .55) * .48 * rock * g * (1 + cad) * dt - (hc.y - prevHead.y) * 2; S.v.z += Math.sin(ped - i * .4) * .30 * rock * dt - (hc.z - prevHead.z) * 3;
       if (S.p.length() > .20) S.p.setLength(.20); sacD[i + 1].copy(S.p);
     }
-    prevHead.copy(hc);
+    prevHead.copy(hc); uToHead.value.copy(Hm).invert(); uSide.value = f.cam ? Math.abs(tmp2.copy(f.cam.position).sub(hc).normalize().dot(sH)) + .5 * Math.max(0, tmp2.dot(a.set(1, 0, 0).applyQuaternion(Hq))) : 1;
     const pg = pouch.parts[0], rr = pouch.parts[1], rl = pouch.parts[2], wide = .10 + .10 * air * gust + (1 - g) * .55, hx0 = b.set(1, 0, 0).applyQuaternion(Hq);
     for (let i = 0; i < NP; i++) {
       const s = i / (NP - 1), qf = s * 6, i1 = Math.min(5, Math.floor(qf)), fr = qf - i1, A = sacD[Math.max(0, i1 - 1)], B = sacD[i1], C = sacD[i1 + 1], D = sacD[Math.min(6, i1 + 2)];
@@ -389,18 +400,19 @@ PB.pelican = (k) => {
       if (F.kind === 'T') { F.d.z += Math.sin(rat - 2) * .16 * rufT; F.d.y += .10 * fly + .13 * stop; }
       const wob = Math.sin(t * 11 + s * 1.7) * .6 + Math.sin(t * 17.3 + s * 2.9) * .4; if (onHead) { const sway = air * (.20 * Math.sin(t * 5.2 - s * .9) + .08 * Math.sin(t * 12.4 + s * 2.1)) + .05 * Math.sin(t * 1.3 + s); F.d.x -= .22 * air; F.d.y += sway + (1 - g) * .18 + st.alert * .22; F.d.normalize(); }
       F.d.addScaledVector(w.n, ru * (.24 + .42 * Math.sin(s * 2.4 + t * 34)) + (F.kind === 'T' ? .015 : .006) * air * wob + lift0 * .05).normalize(); ortho(w.n, F.d);
-      blade(F, w.r, F.d, w.n, F.len, F.bend, F.roll, F.curl);
+      /* when the head turns, the two lowest tufts would sink into the neck and show there as slivers: they draw in */
+      blade(F, w.r, F.d, w.n, F.len * (onHead && s > 343 ? 1 - .97 * ss(.06, .32, Math.abs(hl)) : 1), F.bend, F.roll, F.curl);
     }
     plumes.attributes.position.needsUpdate = plumes.attributes.normal.needsUpdate = true;
 
     /* legs */
     for (let i = 0; i < 2; i++) {
-      const side = i ? -1 : 1, P = PB.pedal(ped, side), ph = -ped + (side < 0 ? Math.PI : 0), plant = side > 0 ? ss(.15, .95, stop) : 0;
+      const side = i ? -1 : 1, P = PB.pedal(ped, side), ph = -ped + (side < 0 ? Math.PI : 0), out = side > 0 ? plant : 0;
       /* ankling: heel drops on the way down, toes point on the way up */
-      let ft = -.10 - .20 * Math.sin(ph + .5); ft = lerp(ft, -.26, plant); a.set(P.x + .012, P.y + .013, P.z + .022 * side); b.set(.150, .030 * Math.cos(lean) + .315 * Math.sin(lean), .315 * Math.cos(lean) - .030 * Math.sin(lean)); const arc = Math.sin(plant * Math.PI) * .07; a.lerp(b, plant); a.y += arc;
-      const toe = lerp(-.16, -.30, plant) * side; He.set(-lean * plant, toe, ft, 'YZX'); Hq2.setFromEuler(He); FM.compose(a, Hq2, one); foot.setMatrixAt(i, FM);
+      let ft = -.10 - .20 * Math.sin(ph + .5); ft = lerp(ft, -.26, out); a.set(P.x + .012, P.y + .013, P.z + .022 * side); b.set(.150, .030 * Math.cos(lean) + .315 * Math.sin(lean), .315 * Math.cos(lean) - .030 * Math.sin(lean)); const arc = Math.sin(out * Math.PI) * .07; a.lerp(b, out); a.y += arc + (out - (side > 0 ? landed : 0)) * .05;
+      const toe = lerp(-.16, -.30, out) * side; He.set(-lean * out, toe, ft, 'YZX'); Hq2.setFromEuler(He); FM.compose(a, Hq2, one); foot.setMatrixAt(i, FM);
       heel.set(-.055, .042, 0).applyMatrix4(FM);                            // where the shank meets the foot
-      hip.set(.020 + .02 * Math.cos(ph), .815 + .022 * Math.sin(ph) * (1 - plant), .112 * side).applyMatrix4(Bm); hip.y -= .045 * plant; hip.x += .03 * plant;
+      hip.set(.020 + .02 * Math.cos(ph), .815 + .022 * Math.sin(ph) * (1 - out), .112 * side).applyMatrix4(Bm); hip.y -= .045 * out; hip.x += .03 * out;
       b.set(-1, -.05, .10 * side); ik(c, hip, heel, L1, L2, b);
       limb(thigh, i, hip, c, L1, side); limb(shank, i, c, heel, L2, side);
     }
@@ -448,8 +460,6 @@ PB.pelican = (k) => {
   /* an unhurried blink, sometimes two */
   const blink = t => { const W = 4.7, n = Math.floor(t / W), x = t - n * W - h1(n + 5) * 3.4, one = y => env(0, .07, .10, .24, y); return Math.max(one(x), h1(n * 3.1) > .7 ? one(x - .34) : 0); };
 
-  /* the three white materials share an id of their own; three from the common count stay unused, or every world built after the rider would get other ids and other lines */
-  for (let i = 0; i < 3; i++) k.nextId();
   return { group, update };
 };
 })();

@@ -16,6 +16,7 @@ crosses a gutter of bare paper from one print to the next. It runs in a browser 
 ## The look (this is what matters most)
 Shin-hanga landscape print meets modern linocut: Hiroshige's and Hasui's composition and bokashi (graded skies), flat colour planes, a dark carved key line, visible wood grain, gouge marks along the edge of shadow. Bold silhouettes, one light direction, 4 to 6 depth layers, far ones paler. Few colours per print, each deliberate. It must be recognisable at thumbnail size and rich at full size.
 - Lines come from REGION IDS. Two neighbouring pixels with different ids get a key line, weighted by the nearer one's `line` (0 none, .5 thin, 1 bold). So: give a surface its own id to outline it, change `S.id` inside `surf` to draw inner lines (planks, panels, feathers), set `line:0` for things that must not be outlined (mist, rain, glints, far haze). `self:1` also draws a line where a shape overlaps itself in depth.
+- A material that names no id gets one by itself. Every print counts its own, from the start, so its lines never depend on what other prints hold or on the order they were carved in; the rider has a range apart from all scenery. Ids are 0..1; keep neighbours at least .003 apart.
 - Bold lines (.8 to 1) for near and important shapes, .3 to .5 for middle distance, 0 to .25 far. Do not let far detail turn into a black tangle: fade the line with distance.
 - Light is two flat tones (lit and shadow) with a hard edge; `cut` adds carved gouge ticks along that edge. No gloss, no gradients on objects, no bloom, no glow blur, no transparency (use `discard` or cut shapes). Gradation belongs to skies, water and mist (bokashi), and to distance.
 - Avoid: grey mush, evenly scattered clutter, everything the same size, symmetrical compositions, neon, default blue-purple space gradients.
@@ -49,6 +50,14 @@ act: rough 0..1 road buzz, air 0..1 wind on feathers, g gravity 0..1 (moon .166,
 `vert` GLSL may edit `p`, `n` (object space) and `shift` (world offset); has `inst`, `org`, `uv`, `uT`, `uS`.
 Sky `surf`: `uv` 0..1 in the print, `q` same but drifting when the viewer looks round (place celestial things with q), `h` 0 at the horizon .. 1 at the top, `asp`, `px`; write `col`, `id`, `line`, `grain`. Set id and line inside a disc to outline it.
 From space onward the road is BARE PAPER: `scene.add(k.paperRoad({ path: x => [y, z] }))`, the strip where no block was cut. On the moon and the rings the bird rides the surface itself.
+
+### Sound
+`js/voices.js` holds the instruments: recipes only, which make samples from nothing and need no AudioContext. It is loaded after `js/kit.js` and before `js/audio.js`, which mixes and plays them. The table at its head lists every voice, its rate, notes, length and cost.
+
+### Moving about in the ride
+`ride.go(u)`, `ride.shift(n)` and `ride.home()` may be called at any moment. A print that is sliding in when she is called back from it keeps its picture until it has arrived, and the way back begins there.
+`ride.still({...})` prints one repeatable frame, the one the plain ride shows at `u`. All else is optional: `s`, `t` metres and seconds since she entered this station (not since the pier), `crank` radians, `cad` 0..1, `yaw`, `pitch` degrees the viewer has looked round, `gap` 0..1 how far the crossing into the next print has got, `trick` with `tt` 0..1 how far through it, `ring` 0..1 the bell, `act`, `shot` values laid over the station's own, `blank` an empty print, `settle` how many frames the feathers and scarf get to come to rest (40).
+`ride.arrive(id, u)` returns `{ s, t }`: where and when, on the ride's present scroll and clock, she would have entered station `id` for the picture at `u` to be that of the plain ride. The ride uses it so that a station looks the same however one gets there.
 
 ### Budgets (phones)
 Per world: at most 45 draw calls, 150k triangles, sky and big-surface shaders at most about 8 fbm/12 n2 calls per pixel, no loops over 8 with noise inside. Prefer instancing.

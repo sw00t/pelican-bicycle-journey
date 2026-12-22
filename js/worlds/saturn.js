@@ -67,10 +67,10 @@ PB.world('saturn', {
       if(l==0.&&S.id>.25)S.line*=step(1.29,abs(rr));      /* keep the road clean under her shadow */
       if(gap)discard;
       if(l==0.){float az=abs(rr); if(az<.034&&vW.x<-.46){c=vec3(.70,.62,.68);S.line=0.;}}
-      /* the planet's own shadow lies across the rings behind it */
-      vec3 s=normalize(vec3(${SUN.join()})); vec2 u=normalize(s.xz); float al=dot(p,u), ac=abs(p.x*u.y-p.y*u.x); if(al<0.&&ac<${R}.){c=vec3(.20,.12,.24);S.id=.91;S.line=.5;}
+      /* the planet's own shadow lies across the rings behind it: the violet of the sky, the lanes running on faintly through it, no line round it */
+      vec3 s=normalize(vec3(${SUN.join()})); vec2 u=normalize(s.xz); float al=dot(p,u), ac=abs(p.x*u.y-p.y*u.x); bool dark=al<0.&&ac<${R}.; if(dark){c=mix(vec3(.225,.125,.265),c*vec3(.36,.25,.40),.55);S.id=.91;S.line=S.fog=0.;}
       /* the inner ring is thin, more gap than ice */
-      if(r<196.){float o=.30+.42*smoothstep(196.,135.,r), w=fw*.10+.01, a=abs(fract(r*.082)-.5)*2.; c=mix(c,vec3(.27,.15,.32),mix(1.-smoothstep(o-w,o+w,a),o,smoothstep(.25,.7,w))); S.line=0.;}
+      if(r<196.){float o=.30+.42*smoothstep(196.,135.,r), w=fw*.10+.01, a=abs(fract(r*.082)-.5)*2.; c=mix(c,dark?vec3(.18,.10,.22):vec3(.27,.15,.32),mix(1.-smoothstep(o-w,o+w,a),o,smoothstep(.25,.7,w))); S.line=0.;}
       S.col=c;` })));
 
     /* ---- boulders of ice, thousands, each in its lane ---- */
@@ -92,7 +92,7 @@ PB.world('saturn', {
     stream(3, 0, 120, [[1, 6, 5, .16], [-1, 6, 5, .16], [-2, 4, 5, .24], [4, 4, 6, .22], [5, 3, 6, .20]]);
     stream(14, 1, 300, [[-3, 8, 4, .42], [15, 8, 6, 4.2], [17, 5, 5, 5]]);
     /* and one great one adrift in the gap ahead. It keeps almost her pace, so it never comes as far as the head */
-    adrift(5, 52, -4, -82, 4.2);
+    adrift(5, 52, -5.8, -82, 4.2);
 
     /* ---- two moons, lit from the same side ---- */
     const moon = (x, y, z, r, col, sh) => scene.add(mesh(new T.SphereGeometry(r, 40, 28), ink({ color: col, shade: sh, line: .7, fog: 0, cut: .25, cutF: 9 / r * 3, surf: `float c=n2(vP.xy*${(5 / r).toFixed(4)}+3.); S.col=mix(S.col,S.col*vec3(.86,.80,.80),aastep(.60,c));` }), x, y, z));

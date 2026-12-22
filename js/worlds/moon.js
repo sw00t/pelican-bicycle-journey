@@ -6,6 +6,8 @@ const SUN = [-.86, .25, .30], ss = PB.kit.ss;
 /* a skip, one great leap with the wings out, a skip: [seconds after arriving, seconds in flight, wings], over again every ROUND.
    At 1.62 m/s2 a hop of T seconds is T * T / 4.94 metres high */
 const HOPS = [[3.3, 1.1, 0], [6.3, 2.5, 1], [11.9, 1.2, 0]], ROUND = 14;
+/* how far the view has swung round behind her: all the way for the leap, half way back after it */
+const swing = p => ss(.10, .34, p) * (1 - .5 * ss(.50, 1.1, p));
 const V3 = a => `vec3(${a.map(x => x.toFixed(4)).join()})`;
 
 /* The ground. Craters live one to a cell, at several scales, so each point needs only one
@@ -36,7 +38,7 @@ PB.world('moon', {
   light: { dir: SUN, tint: '#f8ece1', shade: '#6a6472' }, fog: { color: '#2a2224', near: 7000, far: 9000 }, shadow: '#2a2428', ink: '#15110f', grain: .8,
   /* seen from low down, so that the head and the wings stand white against the black sky.
      For the leap we drop behind her, on the sunlit side of the wings, and rise with her a little */
-  shot: p => { const t = ss(0, 1, p), b = ss(.10, .34, p) * (1 - ss(.50, .84, p)), up = ss(.30, .41, p) * (1 - ss(.41, .52, p)); return { yaw: -8 - 28 * b, pitch: 2.9, size: 4.4 + .5 * t - .3 * b, wide: 2.9 + .5 * b, fov: 30, at: [-.18 + .03 * t, -.28], ty: .9 + .5 * up }; },
+  shot: p => { const t = ss(0, 1, p), b = swing(p), up = ss(.30, .41, p) * (1 - ss(.41, .52, p)); return { yaw: -8 - 28 * b, pitch: 2.9, size: 4.4 + .5 * t - .3 * b, wide: 2.9 + .5 * b, fov: 30, at: [-.18 + .03 * t, -.24], ty: .9 + .5 * up }; },
   act: (p, f) => {
     const c = f && f.lt != null ? f.lt % ROUND : 0, h = HOPS.find(q => c >= q[0] && c < q[0] + q[1]), x = h ? (c - h[0]) / h[1] : 0, last = 1 - ss(.94, .97, p), up = 4 * x * (1 - x) * last;
     return { rough: up > 0 ? 0 : .3, air: 0, g: .166, lift: h ? up * h[1] * h[1] / 4.94 : 0, tilt: h ? (h[2] ? .2 : .1) * (1 - 2 * x) * Math.min(1, x * 8, (1 - x) * 8) * last : 0, spread: h && h[2] ? ss(0, .28, x) * (1 - ss(.74, 1, x)) * last : 0, look: p > .56 && p < .80 ? [9, 6.5, -7] : null };
@@ -58,20 +60,21 @@ PB.world('moon', {
       const F = []; for (let i = 0; i <= 8; i++) { const a = .35 + i / 8 * (Math.PI - .7); F.push(V(x + Math.cos(a) * .52, .42 + Math.sin(a) * .52, z)); } RV.push([tube(F, .05, { rs: 5, squash: 2.6 }), { color: '#c98f55', id: 6 }], [rod([x * .8, .62, z * .5], [x, .42, z], .05), { color: dark, id: 5 }]); }
     for (const z of [-.33, .33]) RV.push([box(.5, .08, .5), { color: pale, id: 7, m: M4(-.12, .92, z) }], [box(.08, .62, .5), { color: pale, id: 8, m: M4(-.42, 1.2, z, 0, 0, .25) }]);
     RV.push([box(.12, .5, .4), { color: dark, id: 9, m: M4(.62, .98, 0, 0, 0, -.3) }], [rod([1.3, .9, .35], [1.3, 2.25, .35], .03), { color: grey, id: 10 }], [new T.SphereGeometry(.62, 16, 5, 0, TAU, 0, .95).scale(1, .55, 1), { color: pale, id: 11, m: M4(1.42, 2.3, .33, .55, 0, 2.0).multiply(M4(0, -.3, 0)) }], [rod([1.3, 2.25, .35], [1.72, 2.45, .18], .02), { color: grey, id: 10 }], [box(.22, .18, .18), { color: dark, id: 12, m: M4(1.42, 1.3, -.35) }], [rod([1.42, .9, -.35], [1.42, 1.25, -.35], .025), { color: grey, id: 10 }]);
+    yield;
     /* a descent stage: eight sides, four legs, a ladder nobody has used since */
     const DS = [[cyl(2.15, 2.15, 1.45, 8), { color: foil, id: 1, m: M4(0, 2.35, 0, 0, Math.PI / 8) }], [cyl(1.9, 2.15, .18, 8), { color: pale, id: 2, m: M4(0, 3.16, 0, 0, Math.PI / 8) }], [cyl(2.2, 2.2, .14, 8), { color: dark, id: 3, m: M4(0, 2.42, 0, 0, Math.PI / 8) }], [cyl(.32, .78, 1.0, 16), { color: dark, id: 4, m: M4(0, 1.12, 0) }], [box(.9, .8, .3), { color: pale, id: 5, m: M4(-.4, 2.55, 1.98) }], [cyl(.5, .7, .34, 10), { color: grey, id: 6, m: M4(.2, 3.4, -.1) }]];
     for (let i = 0; i < 4; i++) { const m = M4(0, 0, 0, 0, i * Math.PI / 2 + .5); DS.push([rod([1.9, 2.95, 0], [4.35, .22, 0], .10, 7), { color: pale, id: 7, m }], [rod([2.05, 1.7, .75], [3.6, 1.02, 0], .055), { color: grey, id: 8, m }], [rod([2.05, 1.7, -.75], [3.6, 1.02, 0], .055), { color: grey, id: 8, m }], [cyl(.48, .34, .16, 14), { color: grey, id: 9, m: m.clone().multiply(M4(4.4, .1, 0)) }]); if (!i) for (let j = 0; j < 8; j++) DS.push([box(.05, .05, .52), { color: grey, id: 8, m: m.clone().multiply(M4(2.35 + j * .24, 2.72 - j * .268, 0)) }]); }
-    made.rover = merge(RV); yield; made.lander = merge(DS); return made;
+    yield; made.rover = merge(RV); yield; made.lander = merge(DS); return made;
   },
   build(k, scene, made) {
     const { ink, sky, mesh, merge, scatter, floor, M4, T, n2, rng } = k;
-    const U = { uLs: { value: 0 }, uAir: { value: new T.Vector2(1, 0) }, uHop: { value: new T.Vector2(99, 99) }, uP: { value: 0 } };
+    const U = { uLs: { value: 0 }, uAir: { value: new T.Vector2(1, 0) }, uHop: { value: new T.Vector2(99, 99) }, uP: { value: 0 }, uTurn: { value: 0 } };
 
     /* ---- sky: warm black, a thin bokashi, the Earth ---- */
-    scene.add(sky({ wobble: .02, uniforms: { uP: U.uP }, decl: 'uniform float uP;', surf: `
+    scene.add(sky({ wobble: .02, uniforms: { uP: U.uP, uTurn: U.uTurn }, decl: 'uniform float uP,uTurn;', surf: `
       col=mix(vec3(.46,.37,.33),vec3(.20,.16,.165),smoothstep(-.02,.07,h+wob)); col=mix(col,vec3(.085,.068,.075),smoothstep(.04,.22,h+wob)); col=mix(col,vec3(.055,.044,.052),smoothstep(.2,1.,h));
-      /* it rises off the hills as we ride. In a tall print it is smaller and starts higher, clear of the bill */
-      float tall=smoothstep(1.6,1.,asp), R=mix(.18,.155,tall); vec2 e=vec2((q.x-mix(.735,.71,tall))*asp,q.y-mix(mix(.44,.70,tall),mix(.79,.82,tall),smoothstep(.0,.42,uP)))/R; float r=length(e);
+      /* it rises off the hills as we ride, and drifts a little when the view swings. In a tall print it is smaller and starts higher, clear of the bill */
+      float tall=smoothstep(1.6,1.,asp), R=mix(.18,.155,tall); vec2 e=vec2((q.x-mix(.755,.73,tall)+.045*uTurn)*asp,q.y-mix(mix(.44,.70,tall),mix(.79,.82,tall),smoothstep(.0,.42,uP)))/R; float r=length(e);
       if(r<1.03){
         float on=aastep(-1.,-r); vec3 n=vec3(e,sqrt(max(0.,1.-r*r))), s=normalize(vec3(-.90,.22,.10));
         vec3 t=vec3(n.x*.93+n.y*.37,n.y*.93-n.x*.37,n.z); vec2 w=vec2(atan(t.x,t.z)+uT*.006,asin(clamp(t.y,-1.,1.))), c=w; float st=0.;
@@ -96,12 +99,12 @@ PB.world('moon', {
       S.id=.41; if(q<1.){S.id=.58;} S.line=.6*sat(1.3-vD*.013)*step(.75,q)*step(q,1.35);
       /* pebbles and pin-prick pits */
       if(vD<30.){vec2 c=w*vec2(3.2,3.2),i=floor(c),f=fract(c)-.5-(vec2(h21(i+3.),h21(i+8.))-.5)*.6;float a=h21(i);if(a<.20){float l=length(f)/(.05+.10*h21(i+1.));if(l<1.){S.col=vec3(.42,.37,.36);if(f.x<-.01)S.col=vec3(.95,.92,.85);}}}
-      /* a rover went this way, over there and back */
-      float rx=w.x-(50.5+.55*(-w.y)+5.*sin(w.y*.07)), tr=min(abs(rx-.95),abs(rx+.95)); if(tr<.15&&vD<90.){S.id=.66;S.line=.35*sat(1.4-vD*.03);float ch=abs(fract((w.y+tr*1.2)*3.2)-.5);S.col=ch<.2?vec3(.44,.39,.38):vec3(.70,.65,.58);sh*=0.;g*=0.;}
+      /* a rover went this way, over there and back. She crosses its track in the middle of her leap */
+      float rx=.63*(w.x-(50.5-1.23*w.y+5.*sin(w.y*.07))), tr=min(abs(rx-.95),abs(rx+.95)); if(tr<.15&&vD<90.){S.id=.66;S.line=.35*sat(1.4-vD*.03);float ch=abs(fract((w.y+tr*1.2)*3.2)-.5);S.col=ch<.2?vec3(.44,.39,.38):vec3(.70,.65,.58);sh*=0.;g*=0.;}
       /* and someone on foot */
       float zi=floor(w.y/.62),sd=mod(zi,2.)*2.-1.,zc=(zi+.5)*.62; vec2 b=vec2(w.x-(74.+.22*(-zc)+2.4*sin(zc*.16))-sd*.15,w.y-zc); float bt=length(b/vec2(.085,.20)); if(bt<1.&&vD<60.&&abs(w.y)<40.){S.id=.73;S.line=.4*sat(1.3-vD*.03);S.col=abs(fract(b.y*13.)-.5)<.22?vec3(.36,.32,.33):vec3(.60,.55,.50);}
-      /* our own single track, pressed in behind the back wheel, missing where she was off the ground */
-      float az=abs(w.y+.012*sin(w.x*.9)), air=step(uAir.x,w.x)*step(w.x,uAir.y); if(vW.x<-.46&&az<.062&&air<.5){float c=abs(fract(w.x*7.5+az*13.)-.5);S.id=.80;S.line=.85*sat(1.3-vD*.02);S.col=az>.044?vec3(.95,.92,.84):(c<.24?vec3(.27,.235,.25):vec3(.50,.45,.43));sh=0.;}
+      /* our own single track, pressed in behind the back wheel, missing where she was off the ground. Seen too flat for its tread it is one mid grey */
+      float az=abs(w.y+.012*sin(w.x*.9)), air=step(uAir.x,w.x)*step(w.x,uAir.y); if(vW.x<-.46&&az<.062&&air<.5){float c=abs(fract(w.x*7.5+az*13.)-.5);float low=smoothstep(.012,.03,fwidth(w.y));S.id=.80;S.line=.85*sat(1.3-vD*.02)*(1.-low);S.col=mix(az>.044?vec3(.95,.92,.84):(c<.24?vec3(.27,.235,.25):vec3(.50,.45,.43)),vec3(.60,.56,.53),low);sh=0.;}
       N=normalize(vec3(-g.x,1.,-g.y)); nl=dot(N,L); if(sh>.5)nl=-1.; S.th=.035; if(nl>L.y+.10)S.col=vec3(.985,.975,.94)*mix(1.,dim,.75);` });
     scene.add(mesh(made.sheet, ground(1)), mesh(merge([[floor(9000, 6000), { m: M4(0, 0, -3083.9) }], [floor(3000, 92), { m: M4(1567.5, 0, -38) }], [floor(3000, 92), { m: M4(-1567.5, 0, -38) }], [floor(9000, 3000), { m: M4(0, 0, 1508) }]]), ground(0)));
 
@@ -123,9 +126,9 @@ PB.world('moon', {
       land.add(scatter(g, ink({ color: '#7b736e', shade: '#1d191c', line, th: .20, cut: .26, cutF: .8, wrap, surf: `if(nl>.66+.12*(n2(vP.xz*.10)-.5))S.col=vec3(.66,.62,.58);else if(nl<.30+.10*(n2(vP.xz*.08+vP.y*.2)-.5))S.col=vec3(.34,.31,.30);` }), list.length, place)); shade(g, list.length, place, 1, wrap, 1); };
     range(made.high, [[-250, -560, 1], [420, -620, .9, .3]], 1500, .5); range(made.long, [[70, -760, 1.1], [-560, -700, 1.2]], 1500, .4); range(made.low, [[190, -330, 1, .2], [-60, -300, .7, 1], [-390, -380, 1.1]], 1500, .5);
 
-    /* ---- left behind by earlier visitors. The rover stands where she goes over it, in the middle of her leap ---- */
+    /* ---- left behind by earlier visitors. The rover stands at the end of its track, clear of her until she is down again ---- */
     const kit = (g, x, z, ry, s) => { const place = () => M4(x, 0, z, 0, ry, 0, s); land.add(scatter(g, ink(stand({ aid: 1, vcol: 1, line: .7, wrap: 420, cut: .2, cutF: 12, surf: 'S.line*=sat(1.4-vD*.008);if(S.hasShade<.5){S.shade=S.col*vec3(.24,.21,.25);S.hasShade=1.;}' })), 1, place)); shade(g, 1, place, 1, 420); };
-    kit(made.rover, 57.5, -17, 2.5, 1.15); kit(made.lander, 133, -62, .35, 1.2);
+    kit(made.rover, 69, -17, 2.5, 1.15); kit(made.lander, 162, -62, .35, 1.2);
 
     /* ---- dust off the back wheel: nested parabolas, no billow ---- */
     const grit = (o, low) => scatter(new T.PlaneGeometry(1, 1), ink({ emit: 1, line: 0, grain: .2, uniforms: { uLs: U.uLs, uHop: U.uHop }, vdecl: `uniform float uLs; uniform vec2 uHop; const vec3 SUN=${V3(SUN)};`, vary: 'float vS', vert: `
@@ -137,7 +140,7 @@ PB.world('moon', {
 
     let air = false, up = -99, down = -99;
     return { update(f, p) {
-      U.uLs.value = f.ls; U.uP.value = p; land.position.x = f.s - f.ls;
+      U.uLs.value = f.ls; U.uP.value = p; U.uTurn.value = swing(p); land.position.x = f.s - f.ls;
       /* remember when and where the wheel left the ground, and came back: no dust and no track in between */
       const x = f.ls - .46; if (f.lift > .01) { if (!air) { U.uAir.value.x = x; up = f.t; } air = true; U.uAir.value.y = x; down = f.t; } else air = false;
       if (x < U.uAir.value.x) U.uAir.value.set(1, 0); if (f.t < up) up = down = -99; U.uHop.value.set(f.t - up, f.t - down);

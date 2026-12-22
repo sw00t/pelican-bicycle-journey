@@ -37,7 +37,7 @@ const def = {
     const [tilt, spread] = track(ACT, p);
     return { rough: .22 * (1 - spread), air: .35 + .5 * spread, tilt, spread, lamp: Math.min(1, Math.max(0, (.84 - p) * 10)), look: p > .30 && p < .47 ? [5, 7, 1] : p > .49 && p < .59 ? [-5, -4, -3] : null };
   },
-  /* the shapes that take real carving: houses and trees, a little at a time before the print is wanted */
+  /* first the shapes that take real carving, houses and trees, then the print, a little at a time before it is wanted */
   * prep(k) {
     const { card, loft, merge, tube, M4, V, T, n2, rng, TAU } = k, made = {};
     /* a roof with its load of snow: ridge along z, half span W, half length L, eaves at ye, ridge at ya; n = fineness */
@@ -88,11 +88,8 @@ const def = {
     const cedar = (tiers, m) => { const P = [[new T.CylinderGeometry(.14, .2, 1.4, 5), { m: M4(0, .6, 0) }]], st = 6.7 / tiers;
       for (let i = 0; i < tiers; i++) { const y = 1 + i * st, R = 1.75 * Math.pow(1 - i / (tiers + .6), .85), ring = (rad, yy, jag) => Array.from({ length: m }, (_, j) => { const a = j / m * TAU + i, s = j % 2 ? 1 : 1 - jag; return V(Math.cos(a) * rad * s, yy + (j % 2 ? -.16 : .1) * jag * 2, Math.sin(a) * rad * s); }); P.push([loft([ring(.05, y + st * 1.38, 0), ring(R * .55, y + st * .64, .12), ring(R, y, .26), ring(R * .3, y - .02, 0)])]); } return merge(P); };
     made.cedar = cedar(6, 12); made.cedarFar = cedar(4, 8);
-    return made;
-  },
-  build(k, scene, made) {
-    const { ink, sky, mesh, scatter, floor, tube, merge, ridge, paperRoad, M4, V, C, T, G, n1, n2, fbm, rng, ss, lerp, TAU } = k;
-    const U = { uLs: { value: 0 }, uP: { value: 0 }, uSlope: { value: 0 }, uFall: { value: V() }, uRamp: { value: 0 }, uSnow: { value: 1 }, uUp: { value: 0 }, uBend: { value: 0 }, uHead: { value: new T.Vector2() } };     // uHead: where her head is in the print
+    const { ink, sky, mesh, scatter, floor, ridge, paperRoad, C, G, n1, fbm, ss, lerp } = k, scene = new T.Group();
+    const U = { uLs: { value: 0 }, uP: { value: 0 }, uSlope: { value: 0 }, uFall: { value: V() }, uRamp: { value: 0 }, uSnow: { value: 1 }, uUp: { value: 0 }, uBend: { value: 0 }, uSweep: { value: 0 }, uHead: { value: new T.Vector2() } };     // uHead: where her head is in the print
     const HEAD = V(.55, 1.65, 0), KEEP = `vec3 toHead=normalize(vec3(${HEAD.toArray().map(x => x.toFixed(2))})-cameraPosition);`;
 
     /* ---- sky: dusk with its first stars, then space, the round Earth and the Moon ---- */
@@ -131,9 +128,9 @@ const def = {
           g=mix(g,mix(vec3(.17,.28,.45),vec3(.62,.74,.80),dayside),cv*aastep(-.61,-cl)*.8);
           /* towns: the same warm yellow as the windows below */
           float t=stars(w*vec2(1.,1.4),70.,.5)*(1.-dayside)*(1.-cv)*step(.52,n2(w*13.+2.)); g=mix(g,vec3(.98,.77,.36),t);
-          /* haze opens like cut cloud and lets the Earth through */
-          float open=aastep(.95-1.15*smoothstep(.765,.865,uP),fbm(vec2(Q.x*2.2,Q.y*7.)+3.)); 
-          col=mix(haze,g,open); id=mix(.005,.31+cv*.2,open); line=open*.25*smoothstep(-.03,-.10,d);
+          /* the haze draws back in one sweep, from the bright edge down, wiped soft like the ink on the block */
+          float open=smoothstep(0.,.22,1.5*smoothstep(.766,.86,uP)+d+.05*n2(vec2(Q.x*3.,Q.y*9.)));
+          col=mix(haze,g,open); id=.31+cv*.2; line=open*open*.25*smoothstep(-.03,-.10,d);
           col=mix(col,glow,smoothstep(-.05,0.,d)*.55*open);
         }
         float lim=smoothstep(.0052,.0030,abs(d+.002))*smoothstep(.76,.86,uP); col=mix(col,mix(vec3(.62,.79,.90),vec3(1.,.95,.84),sat(day*1.6)),lim); if(lim>.3){id=.77;line=0.;}
@@ -143,7 +140,8 @@ const def = {
     const earth = new T.Group(), land = new T.Group(); scene.add(earth); earth.add(land);
 
     /* ---- the ground: snow, the ridden road, a black river, paddies under snow ---- */
-    earth.add(mesh(floor(3600, 3000, 1, 1), ink({ color: '#eceff1', emit: 1, line: .35, grain: .55, uniforms: { uLs: U.uLs, uP: U.uP }, decl: 'uniform float uLs,uP;', surf: `
+    yield;
+    earth.add(mesh(floor(3600, 3000, 120, 100), ink({ color: '#eceff1', emit: 1, line: .35, grain: .55, uniforms: { uLs: U.uLs, uP: U.uP }, decl: 'uniform float uLs,uP;', surf: `
       vec2 w=vec2(vP.x+uLs,vP.z); float blue=smoothstep(.50,.62,uP); float far=sat(vD*.012);
       float a=TAU*w.x/240., rz=w.y+54.-9.*sin(a)-4.*sin(a*3.+1.), rw=3.4+1.*sin(a*5.);
       /* drifts: one flat blue shape, one paler */
@@ -165,9 +163,10 @@ const def = {
       /* the blue hour, from high up: pale fields, dark woods and the river, going to haze with distance and lost as the clouds close */
       vec3 low=mix(vec3(.12,.255,.43),vec3(.40,.56,.70),smoothstep(.18,.92,dot(S.col,vec3(.333))));
       float wood=aastep(.55,n2(w*.013+3.)*.62+n2(w*.07)*.38)*step(rw+5.,abs(rz)); low=mix(low,mix(vec3(.16,.31,.48),vec3(.20,.36,.53),step(.55,n2(w*.16))),wood);
-      low=mix(low,uFogC[k],max(smoothstep(220.,1000.,vD),smoothstep(.765,.797,uP)));
+      low=mix(low,uFogC[k],max(smoothstep(220.,1000.,vD),smoothstep(.742,.766,uP)));
       S.col=mix(S.col,low,blue); S.fog*=1.-blue; S.line*=1.-blue;` })));
 
+    yield;
     /* ---- materials for the village. Parts: 0 snow 1 thatch 2 gable wall 3 side wall 4 window light on the snow 5 stone or wood 6 lamp */
     const built = (o = {}) => ink(Object.assign({ aid: 1, vcol: 1, line: .75, self: .5, cut: .35, cutF: 5, grain: .5, uniforms: { uP: U.uP }, decl: 'uniform float uP;', vary: 'float vA', vert: 'vA=aId;', surf: `float under=smoothstep(.595,.632,uP);      /* the last windows go under */
       if(vA<.5){S.col=vec3(.945,.95,.945);S.shade=vec3(.62,.70,.83);S.hasShade=1.;S.th=.10;S.grain=.3;S.self=0.;S.cut=.16;S.cutF=16.; float q=n2(vec2(vUv.y*2.2+vInst*5.,vUv.x*52.)); S.col=mix(S.col,vec3(.80,.85,.92),aastep(.66+.4*smoothstep(.30,.46,abs(vUv.y-.5)),q)*step(vD,70.)*step(vA,.1));}
@@ -216,6 +215,7 @@ const def = {
       [lathe([[0, .33], [.62, .02], [.60, 0], [0, .28]], 14), { color: '#b9483a', id: 9, m: brolly }], [lathe([[0, .40], [.09, .40], [.24, .31], [.31, .23], [.30, .18], [0, .32]], 14), { id: 0, m: brolly }]]);
     put(120)(walker, [[5.8, -24.4, 1.25, .5], [-19, -24.4, 1.25, -.4]], { line: 1, cutF: 30 });
 
+    yield;
     /* ---- trees. Snow lies wherever a branch looks up ---- */
     const bark = o => ink({ color: '#4c4452', shade: '#2c2c40', line: .6, self: .25, vert: 'if(n.y>-.05)p.y+=.075;', surf: `if(N.y>-.12+.42*n2(vP.xy*4.+vP.z*3.)){S.col=vec3(.95,.955,.95);S.shade=vec3(.68,.75,.86);S.hasShade=1.;S.id+=.3;}`, ...o });
     const trees = (g, L, list, o) => land.add(scatter(g, bark({ wrap: L, ...o }), list.length, i => M4(list[i][0], 0, list[i][1], 0, list[i][3] || 0, 0, list[i][2])));
@@ -234,16 +234,18 @@ const def = {
       float t=n2(vec2(vP.x*.10,vP.y*.22)+${seed.toFixed(1)}), st=n2(vec2(vP.x*1.1,vP.y*.35)); S.col=mix(S.col,${dark},aastep(.50,t*.7+st*.45)*step(.05,vUv.y));` }), 3, i => M4((i - 1) * w, 0, z))); };
     hills(420, -190, 40, 3.3, '#cfd8e2', 'vec3(.45,.55,.67)', .4, .9); hills(700, -330, 100, 8.1, '#b6c3d2', 'vec3(.52,.62,.73)', .25, .6);
 
+    yield;
     /* ---- the rest of the valley: houses strung along the river and up the side lanes, no more than a roof in the
-       blue and its lit windows. They show when the snow has gone blue ---- */
-    earth.add(scatter(made.afar, ink({ vcol: 1, emit: 1, line: 0, fog: 0, grain: .2, wrap: 2400, uniforms: { uP: U.uP }, vdecl: 'uniform float uP;', vert: KEEP + 'p*=step(.612,uP)*smoothstep(.09,.15,length(cross(toHead,normalize(org+shift-cameraPosition))));', decl: 'uniform float uP;', surf: 'S.col=mix(uFogC[k],S.col,smoothstep(.612,.65,uP)*smoothstep(.797,.765,uP)*smoothstep(1100.,640.,vD));' }), made.plots.length, (i, r) => { const [x, z, s] = made.plots[i]; return M4(x, 0, z, 0, (r() - .5) * .8, 0, s); }, 41));
+       blue and its lit windows. They stand up when the snow has gone blue and the near village has sunk into it ---- */
+    earth.add(scatter(made.afar, ink({ vcol: 1, emit: 1, line: 0, fog: 0, grain: .2, wrap: 2400, uniforms: { uP: U.uP }, vdecl: 'uniform float uP;', vert: KEEP + 'p.y*=smoothstep(.622,.662,uP);p*=step(.622,uP)*smoothstep(.09,.15,length(cross(toHead,normalize(org+shift-cameraPosition))));', decl: 'uniform float uP;', surf: 'S.col=mix(uFogC[k],S.col,smoothstep(.622,.665,uP)*smoothstep(.766,.742,uP)*smoothstep(1100.,640.,vD));' }), made.plots.length, (i, r) => { const [x, z, s] = made.plots[i]; return M4(x, 0, z, 0, (r() - .5) * .8, 0, s); }, 41));
 
     /* ---- the road of bare paper. It starts at uRamp, peels off the snow and climbs away ---- */
-    const road = paperRoad({ len: 460, seg: 260, w: 1.8, surf: 'if(vP.x<uRamp+.25*n2(vec2(vUv.y*9.,1.)))discard;', mat: { uniforms: { uSlope: U.uSlope, uFall: U.uFall, uRamp: U.uRamp, uBend: U.uBend }, decl: 'uniform float uRamp;', vdecl: 'uniform float uSlope,uRamp,uBend;uniform vec3 uFall;',
+    const road = paperRoad({ len: 460, seg: 260, w: 1.8, surf: 'if(vP.x<uRamp+.25*n2(vec2(vUv.y*9.,1.)))discard;', mat: { uniforms: { uSlope: U.uSlope, uFall: U.uFall, uRamp: U.uRamp, uBend: U.uBend, uSweep: U.uSweep }, decl: 'uniform float uRamp;', vdecl: 'uniform float uSlope,uRamp,uBend,uSweep;uniform vec3 uFall;',
       vert: `float x=p.x; if(x>0.){float a=max(0.,x-max(0.,uRamp)); p.y+=uSlope*x+(.0085+.018*uBend)*a*a; p.z-=.0105*a*a+uBend*4.*(sqrt(1.+a*a/16.)-1.);}
-        else{float g=max(1.,-uRamp), v=min(1.,-x/g), e=v*v*v*(v*(v*6.-15.)+10.); p.y+=mix(uSlope*x,-uFall.y,e); p.z-=uFall.z*e;} p.y+=.012;` } });
+        else{float g=max(1.,-uRamp), v=min(1.,-x/g), e=v*v*v*(v*(v*6.-15.)+10.); p.y+=mix(uSlope*x,-uFall.y,e); p.z-=uFall.z*e; p.x-=uSweep*e;} p.y+=.012;` } });
     scene.add(road);
 
+    yield;
     /* ---- one deck of clouds, long and flat with round ends. We go up through it all at once, by a deep blue shaft
        that stays open round her head: each puff keeps to its own side of it ---- */
     const cloud = ink({ color: '#eef0ee', emit: 1, line: .45, fog: 0, grain: .5, uniforms: { uUp: U.uUp, uLs: U.uLs }, vdecl: 'uniform float uUp,uLs;', vary: 'vec2 vL',
@@ -255,8 +257,10 @@ const def = {
     scene.add(puffs);
 
     /* ---- geese on their way south. She climbs past them, so they give the height ---- */
-    const plume = k.card([[0, .26], [.45, .38], [.95, .26], [1.55, -.12], [.9, -.12], [.5, -.24], [0, -.26]]), goose = merge([[new T.SphereGeometry(.2, 10, 8), { m: M4(0, 0, 0, 0, 0, 0, [2.4, .8, .8]) }], [new T.ConeGeometry(.09, 1, 6), { m: M4(.85, .10, 0, 0, 0, -Math.PI / 2, [1, 1.25, 1]) }], ...[1, -1].map(s => [plume, { m: M4(0, .08, 0, -Math.PI / 2 * s, 0, -Math.PI / 2 * s) }])]);
-    const geese = new T.Group(); geese.add(scatter(goose, ink({ color: '#182848', emit: 1, line: 0, fog: 0, side: T.DoubleSide, vert: 'float fl=uT*4.2-inst*.8; p.y+=abs(p.z)*(.22+.62*sin(fl)); p.y+=.10*sin(fl+1.2);' }), 7, i => { const a = Math.ceil(i / 2); return M4(-a * 2.4, .3 * n1(i * 3.7), a * (i % 2 ? 3.6 : -3.6), 0, .5, .1, 1.5); })); scene.add(geese);
+    /* long neck, small head, and a wing in two joints: up to the wrist, then away */
+    const plume = s => loft([[0, .24, -.30], [.5, .27, -.24], [.95, .22, -.16], [1.5, .04, -.20], [2.0, -.22, -.30]].map(([z, a, b]) => [V(a, .05, z * s), V((a + b) / 2, .09, z * s), V(b, .05, z * s), V((a + b) / 2, .04, z * s)]));
+    const goose = merge([[tube([V(-.95, .04, 0), V(-.5, .02, 0), V(-.1, 0, 0), V(.35, .03, 0), V(.7, .10, 0), V(1.15, .16, 0), V(1.5, .20, 0)], t => t < .5 ? .05 + .16 * Math.sin(Math.PI * Math.min(1, t * 1.7)) : .062, { rs: 8, seg: 24 })], [new T.SphereGeometry(.105, 8, 6), { m: M4(1.55, .21, 0, 0, 0, 0, [1.3, 1, 1]) }], [new T.ConeGeometry(.05, .24, 5), { m: M4(1.76, .19, 0, 0, 0, -Math.PI / 2 - .1) }], [plume(1)], [plume(-1)]]);
+    const geese = new T.Group(); geese.add(scatter(goose, ink({ color: '#182848', emit: 1, line: 0, fog: 0, side: T.DoubleSide, vert: 'float fl=uT*4.2-inst*.8, z=abs(p.z), a=max(0.,z-.95); p.y+=(z-a)*(.50+.42*sin(fl))+a*(-.42+.62*sin(fl-.9)); p.y+=.10*sin(fl+1.2);' }), 7, i => { const a = Math.ceil(i / 2), s = i % 2 ? 1 : -1; return M4(-a * 3.1, a * s * 1.35 + .3 * n1(i * 3.7), -a * s, 0, .75, .08, 1.15); })); scene.add(geese);
 
     /* ---- snow, falling at every depth, but never across her face ---- */
     const flakes = scatter(new T.PlaneGeometry(1, 1), ink({ color: '#fbfbf7', emit: 1, line: 0, fog: .25, grain: .1, uniforms: { uFall: U.uFall, uLs: U.uLs, uSnow: U.uSnow }, vdecl: 'uniform float uLs,uSnow;uniform vec3 uFall;', vary: 'float vS',
@@ -267,22 +271,25 @@ const def = {
       surf: `vec2 a=vUv-.5; if(length(a)>.36+.13*n2(a*7.+vS*40.))discard;` }), 1500, () => M4(), 1); scene.add(flakes);
 
     const at = V(), mixC = (a, b, t) => '#' + C(a).lerp(C(b), t).getHexString();
-    return { update(f, p) {
+    return { scene, update(f, p) {
       const H = drop(p), back = .95 * H, sp = ss(.55, .85, p), gone = ss(LEAVE, LEAVE + .07, p);
       U.uLs.value = f.ls; U.uP.value = p; U.uSlope.value = Math.tan(f.tilt || 0); U.uFall.value.set(0, H, back); U.uRamp.value = (LEAVE - p) * RIDE; U.uBend.value = 1.2 * (ss(.5, .66, p) - ss(.76, .94, p));
-      earth.position.set(0, -H, -back); land.position.x = f.s - f.ls; land.visible = p < BLUE[1]; earth.visible = p < .80; far.position.y = -110 * ss(.58, .66, p);
+      earth.position.set(0, -H, -back); land.position.x = f.s - f.ls; land.position.y = -20 * ss(.565, .645, p); land.visible = p < .645; earth.visible = p < .766; far.position.y = -110 * ss(.58, .66, p);
       const up = (p - DECK[0]) / (DECK[1] - DECK[0]); U.uUp.value = -50 + 125 * up + 40 * Math.pow(Math.max(0, up - 1), 3); puffs.visible = up > -.2 && p < .95; U.uSnow.value = 1 - ss(.46, .74, p); flakes.visible = p < .75; road.visible = p > .18;
+      U.uSweep.value = back * 4 * ss(.485, .55, p) * (1 - ss(.70, .75, p));
       const r = G.uRect.value, R = G.uRes.value; at.copy(HEAD).project(f.cam); U.uHead.value.set(((at.x + 1) / 2 * R.x - r.x) / r.z, ((at.y + 1) / 2 * R.y - r.y) / r.w);
       geese.visible = p > .62 && p < .82;
       at.set((r.x + .5 * r.z) / R.x * 2 - 1, (r.y + (lerp(1.08, .28, (p - .635) / .16) - G.uDrag.value.y) * r.w) / R.y * 2 - 1, .5).unproject(f.cam).sub(f.cam.position);
-      PB.shore.put(geese, f, Math.max(.84, 1.10 - .14 * f.asp), 46, f.cam.position.y + 46 * at.y / Math.hypot(at.x, at.z)); geese.position.x += f.cam.position.x; geese.position.z += f.cam.position.z;
+      const slim = ss(1.5, .9, f.asp);      /* a narrow print keeps them small and ahead of the bill */
+      PB.shore.put(geese, f, Math.max(.84, 1.10 - .14 * f.asp) + .03 * slim, 46, f.cam.position.y + 46 * at.y / Math.hypot(at.x, at.z)); geese.scale.multiplyScalar(lerp(1, .78, slim)); geese.position.x += f.cam.position.x; geese.position.z += f.cam.position.z;
       /* dusk deepens to blue below us, and the windows stay lit */
       const fg = def.fog, shut = ss(BLUE[0], BLUE[1], p); fg.near = lerp(16 + H * 1.1, 10, shut); fg.far = lerp(190 + H * 2.2, 60, shut); fg.color = mixC('#b4c0d0', '#476f93', ss(.48, .62, p));
       /* the light turns from dusk to clear sun as she climbs out of the Earth's shadow */
       for (let i = 0; i < 3; i++) def.light.dir[i] = lerp(DUSK.dir[i], SPACE.dir[i], sp);
       def.light.tint = mixC(DUSK.tint, SPACE.tint, sp); def.light.shade = mixC(DUSK.shade, SPACE.shade, sp); def.shadow = gone > .98 ? null : mixC('#8598bd', '#e4e2da', gone);
     } };
-  }
+  },
+  build(k, scene, made) { scene.add(made.scene); return made; }
 };
 PB.world('antipode', def);
 })();

@@ -106,7 +106,7 @@ PB.world('galaxy', {
       col=mix(col,mix(vec3(.95,.86,.68),vec3(.86,.55,.48),step(.8,h21(c+4.))),aastep(-z,-length(f))*step(.45,h21(c+9.)));` }));
     /* the road: behind, it curls round and dives as a thread to the place the ride began; ahead, it runs out into the dark */
     const uBack = { value: V(-1, 0, -1) }, uFore = { value: V(2300, 60, -1900) };
-    scene.add(k.paperRoad({ w: 1.5, len: 5000, seg: 420, mat: { line: .7, uniforms: { uBack, uFore }, vdecl: PB.CURVE, vert: `
+    scene.add(k.paperRoad({ w: 1.5, len: 5000, seg: 1100, mat: { line: .7, uniforms: { uBack, uFore }, vdecl: PB.CURVE, vert: `
       vec3 c=road(uv.x), sd=roadSide(uv.x); float far=distance(cameraPosition,c), hw=max(.75/(1.+max(uv.x-24.,0.)*.03),far*2.*uPx/(projectionMatrix[1][1]*uRes.y)*.55);
       p=c+sd*hw*(min(uv.y,1.)*2.-1.)-vec3(0.,uv.y>1.?.05:0.,0.); n=vec3(0.,1.,0.);` }, surf: 'S.line*=sat(1.6-vD*.012);' }));
 

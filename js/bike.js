@@ -217,8 +217,9 @@ PB.bike = k => {
     return P(c.x + Math.sign(Math.cos(t)) * Math.pow(Math.abs(Math.cos(t)), e) * a, y, Math.sign(Math.sin(t)) * Math.pow(Math.abs(Math.sin(t)), e) * b);
   });
   const b0 = C0.y, top = b0 + .112;
-  F(loft([oval(b0, .106, .078), oval(b0 + .010, .114, .085), oval(b0 + .05, .123, .093), oval(top, .127, .097)], { caps: 1 }), WICKER, { kind: WEAVE, line: .7, w: .06 });
-  F(loft([oval(b0 - .002, .109, .081), oval(b0 + .003, .117, .088), oval(b0 + .010, .117, .088)], { caps: 1 }), '#b07b3f', { line: .4, w: .012 })
+  const creel = newId();      /* its foot is marked by colour alone: too low for a line of its own */
+  F(loft([oval(b0, .106, .078), oval(b0 + .010, .114, .085), oval(b0 + .05, .123, .093), oval(top, .127, .097)], { caps: 1 }), WICKER, { id: creel, kind: WEAVE, line: .7, w: .06 });
+  F(loft([oval(b0 - .002, .109, .081), oval(b0 + .003, .117, .088), oval(b0 + .010, .117, .088)], { caps: 1 }), '#b07b3f', { id: creel, line: .4, w: .012 })
     (loft([oval(top - .002, .118, .088), oval(top + .0008, .118, .088)], { caps: 1 }), '#4b2a26', { kind: BAND, line: .3, w: .03 });
   const lidY = top + .002, hinge = P(C0.x + .125, lidY), lid = new T.Matrix4().makeTranslation(hinge.x, hinge.y, 0).multiply(new T.Matrix4().makeRotationZ(-.17)).multiply(new T.Matrix4().makeTranslation(-hinge.x, -hinge.y, 0));
   F(loft([oval(lidY, .126, .096), oval(lidY + .004, .133, .102), oval(lidY + .014, .133, .102), oval(lidY + .018, .126, .096)], { caps: 1 }), '#b9843f', { kind: BAND, line: .6, w: .03, m: lid })
@@ -393,8 +394,8 @@ PB.bike = k => {
       const g = i / seg * TAU;
       return sec.map(([r, z]) => P(Math.cos(g) * r, Math.sin(g) * r, z));
     }));
-    t(turnRing(Array.from({ length: 13 }, (_, j) => { const g = (j / 12 - .5) * 4.36; return [R - a + Math.cos(g) * a, Math.sin(g) * a]; })), CREAM, { id: RUBBER / .0731, kind: TYRE, line: .6, w: .030 });
-    t(turnRing([[.3028, .0162], [.3028, -.0162], [.292, -.0148], [.284, -.008], [.282, 0], [.284, .008], [.292, .0148]]), STEEL, { kind: RIM, line: .42, w: .018 });
+    t(turnRing(Array.from({ length: 13 }, (_, j) => { const g = (j / 12 - .5) * 4.36; return [R - a + Math.cos(g) * a, Math.sin(g) * a]; })), CREAM, { id: RUBBER / .0731, kind: TYRE, line: .6, w: .030, least: .1 });
+    t(turnRing([[.3028, .0162], [.3028, -.0162], [.292, -.0148], [.284, -.008], [.282, 0], [.284, .008], [.292, .0148]]), STEEL, { kind: RIM, line: .42, w: .018, least: .1 });
     /* three-cross lacing: 16 spokes a side, half of them pulling, half trailing. The eight that stay to the last are evenly spaced */
     [1, -1].forEach((z, f) => {
       const fz = hubW[f];
@@ -425,7 +426,7 @@ PB.bike = k => {
 
   /* ==== everything that turns with the handlebar ============================ */
   const front = new T.Group(), held = new T.Group(); front.position.copy(M.headTop); held.position.copy(M.headTop).negate(); front.add(held); group.add(front);
-  const N = tray(), fwd = V(axis.y, -axis.x, 0), A = M.front, forkInk = { id: newId(), line: .5, w: .028 };
+  const N = tray(), fwd = V(axis.y, -axis.x, 0), A = M.front, forkInk = { id: newId(), line: .5, w: .028, least: .1 };
   /* fork: flat crown, blades that hold the steering line then sweep forward to the axle */
   const foot = ax(A.y), reach = A.clone().sub(foot).dot(fwd), legs = crown.clone().sub(A).dot(axis);
   both(z => { const pts = []; for (let i = 0; i <= 9; i++) { const t = i / 9, y = t * legs, bow = -.010 * Math.sin(Math.PI * clamp(t / .78)) + (reach) * ss(.42, 1.06, t) / ss(.42, 1.06, 1); pts.push(crown.clone().addScaledVector(axis, -y).addScaledVector(fwd, bow).setZ(z * lerp(.0350, .0520, Math.pow(t, 1.3)))); }

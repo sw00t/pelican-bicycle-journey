@@ -28,7 +28,7 @@ const rayed = (n = 8, long = 4.2) => { const P = []; for (let i = 0; i < 12; i++
 /* stars cut out of the block. dens(d) 0..1 says where they crowd; every bright one keeps its distance. starry pauses now and then, for use in prep; stars does it all at once */
 const starry = function* (o = {}) {
   const r = rng(o.seed || 1), group = new T.Group(), small = [], big = [], tint = o.tint || ['#f3ecdb', '#f3ecdb', '#f3ecdb', '#f0d9a6', '#c9d3e8'], n = o.n || 4000, nb = o.bright ?? 40;
-  const mat = ink({ color: '#fff', emit: 1, line: 0, fog: 0, grain: .1, side: T.DoubleSide });
+  const mat = ink({ color: '#fff', emit: 1, line: 0, fog: 0, grain: .1, side: T.DoubleSide, ...o.mat });
   const pick = () => dir(r() * 360, Math.asin(lerp(-.75, .85, r())) * 360 / TAU);
   for (let i = 0, g = 0; big.length < nb && g < 4000; g++) { const d = pick(); if (big.every(b => b.d.dot(d) < .986) && !(o.keep && o.keep(d))) big.push({ d, s: (o.size || 1) * lerp(.10, .22, Math.pow(r(), 2.2)), t: r() * .5 }); }
   for (let g = 0; small.length < n && g < n * 12; g++) { if (g % 3000 === 2999) yield; const d = pick(); if (r() > (o.dens ? o.dens(d) : 1)) continue; if (o.keep && o.keep(d)) continue; small.push({ d, s: (o.size || 1) * lerp(.042, .15, Math.pow(r(), 4)), t: r() * TAU }); }
@@ -123,18 +123,20 @@ const craft = function* (k) {
 
 /* ---- the print -------------------------------------------------------- */
 const HOME = dir(0, 5);                                                    // where the Sun has shrunk to a star
-const cam = p => ({ yaw: keys(p, [[0, 4], [.40, -7], [.62, 0], [1, 34]]), pitch: keys(p, [[0, 5], [.5, 2.2], [1, 3.2]]), size: keys(p, [[0, 4.6], [.5, 4.3], [1, 4.8]]), at: [keys(p, [[0, -.2], [.55, -.2], [.86, .15], [1, .18]]), -.24] });
+/* the view leans a little until the craft is past, so that the road climbs through the print and shows a wedge of night below it.
+   A tall print has no room for that: there the road runs off the lower edge */
+const cam = (p, asp) => ({ roll: keys(p, [[0, 3.2], [.6, 3], [.86, 0]]) * ss(.9, 1.05, asp), yaw: keys(p, [[0, 4], [.40, -7], [.62, 0], [1, 34]]), pitch: keys(p, [[0, 5], [.5, 2.2], [1, 3.2]]), size: keys(p, [[0, 4.6], [.5, 4.3], [1, 4.8]]), at: [keys(p, [[0, -.2], [.55, -.2], [.86, .15], [1, .18]]), keys(p, [[.62, -.24], [.82, -.21], [1, -.225]]) - .045 * ss(1.05, .9, asp)] });
 /* Voyager's place, given as a place across the print so that it is well set in any format, then turned into metres.
    In a tall print it keeps further off and higher, over the rider's head */
 const tall = asp => ss(1.5, .8, asp);
 const where = (p, asp) => {
-  const c = cam(p), t = Math.tan(14 * TAU / 360), y = c.yaw * TAU / 360, D = Math.max(c.size, 2.9 / asp) / 2 / t, z = keys(p, [[0, -9.5], [.40, -5.6], [.52, -5.2], [.68, -7], [1, -7.6]]) - 3.8 * tall(asp);
+  const c = cam(p, asp), t = Math.tan(14 * TAU / 360), y = c.yaw * TAU / 360, D = Math.max(c.size, 2.9 / asp) / 2 / t, z = keys(p, [[0, -9.5], [.40, -6.1], [.52, -5.9], [.68, -8.2], [1, -7.6]]) - 3.8 * tall(asp);
   const across = keys(p, [[0, .30], [.34, .21], [.52, .14], [.84, -.155], [1, -.20]]) * Math.min(1, asp / 1.2), a = -y + Math.atan((across - c.at[0] * Math.min(1, asp / 1.5)) * asp * 2 * t);
-  return V(D * Math.sin(y) + Math.tan(a) * (D * Math.cos(y) - z), keys(p, [[0, 3.4], [.46, 3.1], [.68, 4.2], [1, 3.5]]) + 1.7 * tall(asp), z);
+  return V(D * Math.sin(y) + Math.tan(a) * (D * Math.cos(y) - z), keys(p, [[0, 3.2], [.46, 2.95], [.68, 4.15], [1, 3.5]]) + 1.55 * tall(asp), z);
 };
 PB.world('voyager', {
   light: { dir: [-.72, .48, .5], tint: '#fff4dc', shade: '#6673ab' }, fog: { color: '#1a2350', near: 400, far: 9000 }, shadow: null, ink: '#090d24', grain: 1,
-  shot: p => cam(p),
+  shot: cam,
   act: (p, f) => { const v = where(p, (f && f.asp) || 2); return { rough: .04, air: .05, g: 0, look: [v.x, v.y, v.z] }; },
   /* all of the carving is done ahead of time, a few milliseconds per frame: every yield is a place to pause */
   *prep(k) {
